@@ -80,7 +80,21 @@ try {
       .click();
     const updateProject = async (patch) =>
       page.evaluate(async (patch) => {
-        const vm = document.querySelector("main.chat-sdk-page").__vue__;
+        const root = document.querySelector("main.chat-sdk-page").__vue__.$root;
+        const queue = [root],
+          seen = new Set();
+        let vm;
+        while (queue.length) {
+          const item = queue.shift();
+          if (!item || seen.has(item)) continue;
+          seen.add(item);
+          if (item.$data?.chatOptions) {
+            vm = item;
+            break;
+          }
+          queue.push(...item.$children);
+        }
+        if (!vm) throw new Error("Chat page state was not found");
         if (patch.language) vm.chatOptions.language = patch.language;
         if (patch.name) {
           vm.chatOptions.branding.name = patch.name;

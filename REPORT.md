@@ -67,3 +67,7 @@ Automatic topic naming now saves via HistoryProvider.rename on the first user me
 ## Project customization and live configuration
 
 Twenty locale catalogs, RTL for ar/ur/fa, per-project translation overrides, dynamic React props, Web Component properties and updateOptions are implemented. Project branding supports name/logo/assistant identity/welcome/footer; appearance supports theme palettes, font, rounding and sidebar width. Core updateBackend/updateConfig replace endpoints/auth/transports and isolate stale requests. Browser tests cover all locale keys, open modal translation, streaming language switches, project branding changes, API/auth/upload/history URL replacement, SSE webhook bridge replacement and WebSocket A→B replacement.
+
+## Final host integration verification
+
+SDK 0.2.0 is installed directly in the frontend package.json and yarn.lock; only the SDK dependency was added. The static/chat-sdk folder, tools/chat-sdk-runtime folder and copy script were removed. Nuxt dev compiled successfully with the installed package. Desktop/mobile browser verification passed for streaming, automatic conversation topic naming, DOCX/XLSX/PDF viewers, reactive language/RTL/branding changes from Vue state, and a host route containing no developer configuration header. Project options live in frontend/configs/chatSdk.js; developer controls are confined to the SDK playground. Final typecheck/lint, 31 unit tests, 14 browser cases and SDK/playground builds passed. Packed SDK 0.2.0 also passed React 16/17/18/19 and Vue 3 fixture checks.

@@ -197,6 +197,8 @@ Appearance tokens: background, surface, text, muted, border, primary, primarySof
 
 For webhook-driven systems use a backend receiver and event bridge. With SSE, `endpoints.webhookEvents` configures a backend bridge accepting the chat POST and returning normalized forwarded events. WebSocket bridges use transport.url. These URLs update live just like the API endpoints; the SDK does not expose a browser webhook receiver. Backend signature verification and deduplication remain server responsibilities.
 
+Developer controls (language/transport/project appearance) belong only to the standalone playground. Imported widgets and the Nuxt integration route render chat only; project configuration is supplied in code.
+
 ## Nuxt 2 direct package installation
 
 The sample host uses a normal package.json dependency and yarn.lock entry, not copied SDK assets:

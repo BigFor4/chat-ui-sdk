@@ -5,6 +5,9 @@
     "nativeShadow": true,
     "sendStreaming": true,
     "docxXlsxPdfModal": true,
+    "liveLanguageBranding": true,
+    "directPackageDependency": true,
+    "noPlaygroundControls": true,
     "pageErrors": []
   },
   {
@@ -13,6 +16,9 @@
     "nativeShadow": true,
     "sendStreaming": true,
     "docxXlsxPdfModal": true,
+    "liveLanguageBranding": true,
+    "directPackageDependency": true,
+    "noPlaygroundControls": true,
     "pageErrors": []
   }
 ]

@@ -1,0 +1,18 @@
+[
+  {
+    "viewport": "1440x1000",
+    "route": "/chat-sdk",
+    "nativeShadow": true,
+    "sendStreaming": true,
+    "docxXlsxPdfModal": true,
+    "pageErrors": []
+  },
+  {
+    "viewport": "390x844",
+    "route": "/chat-sdk",
+    "nativeShadow": true,
+    "sendStreaming": true,
+    "docxXlsxPdfModal": true,
+    "pageErrors": []
+  }
+]

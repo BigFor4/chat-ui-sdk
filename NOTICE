@@ -1,0 +1,15 @@
+Chat UI SDK
+Copyright 2026 Chat UI SDK contributors
+
+Visual design inspired by AionUi, Copyright 2025 AionUi (aionui.com), Apache-2.0.
+Reference commit: e108b6b56b1a6eb99a00904878d0582f657b2908.
+Inspected paths relative to AionUi/packages/desktop/src/renderer:
+components/chat/SendBox/index.tsx and sendbox.css
+hooks/file/useDragUpload.ts, usePasteService.ts, useUploadState.ts
+services/PasteService.ts
+utils/ui/clipboard.ts and utils/chat/messageHistory.ts
+pages/conversation/Messages/MessageList.tsx
+pages/conversation/Messages/components/MessageText.tsx
+pages/conversation/components/ChatHistory.tsx
+
+No AionUi code, SVG or CSS was copied or modified. Logic and assets are original implementations. LICENSE preserves the Apache-2.0 terms for this project. Third party runtime dependencies retain their own licenses. See THIRD_PARTY_LICENSES.txt in the published package for bundled dependency notices.

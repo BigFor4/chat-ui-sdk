@@ -1,0 +1,6 @@
+node_modules/
+**/dist/
+playground-dist/
+artifacts/*.tgz
+test-results/
+playwright-report/

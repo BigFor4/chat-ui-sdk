@@ -1,0 +1,5 @@
+<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Native widget fixture</title></head><body><div id="host" style="height:90vh"></div><script type="module">
+import {registerChatWidget} from '/packages/chat-ui/src/index.ts';
+import {createMockEngine} from '/playground/src/mock.ts';
+registerChatWidget();const engine=createMockEngine();const widget=document.createElement('chat-widget');widget.style.cssText='display:block;height:100%';widget.options={engine};document.querySelector('#host').append(widget);await engine.initialize();window.addEventListener('pagehide',()=>engine.dispose(),{once:true});
+</script></body></html>

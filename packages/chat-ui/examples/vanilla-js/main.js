@@ -1,0 +1,10 @@
+import { registerChatWidget } from "@your-scope/chat-ui";
+import { makeEngine } from "../shared/config";
+registerChatWidget();
+const widget = document.createElement("chat-widget");
+widget.style.cssText = "display:block;height:100%";
+const engine = makeEngine(location.origin, async () => "");
+widget.options = { engine };
+document.querySelector("#chat").append(widget);
+await engine.initialize();
+window.addEventListener("pagehide", () => engine.dispose(), { once: true });

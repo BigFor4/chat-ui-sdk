@@ -32,7 +32,7 @@ export class ChatEngine {
   private unsubscribe: () => void;
   private disposed = false;
   private configVersion = 0;
-  private started=false;
+  private started = false;
   readonly config: ChatConfig;
   constructor(config: ChatConfig) {
     this.config = { ...config };
@@ -46,7 +46,7 @@ export class ChatEngine {
   }
   private bindTransport(transport: ChatTransport): () => void {
     return transport.subscribe((event) => {
-      if (this.disposed||transport!==this.config.transport) return;
+      if (this.disposed || transport !== this.config.transport) return;
       if ("messageId" in event) {
         const run = this.runs.get(event.conversationId);
         if (
@@ -76,7 +76,8 @@ export class ChatEngine {
   /** Replaces connection dependencies in place; drafts remain owned by this engine. */
   async updateConfig(patch: Partial<ChatConfig>): Promise<void> {
     if (this.disposed) throw new Error("ChatEngine is disposed");
-    const reloadHistory=patch.history!==undefined&&(!!this.activeId||this.started);
+    const reloadHistory =
+      patch.history !== undefined && (!!this.activeId || this.started);
     const version = ++this.configVersion;
     const replacingTransport =
       patch.transport !== undefined &&
@@ -152,13 +153,14 @@ export class ChatEngine {
     return this.runs.has(this.activeId);
   }
   async initialize(): Promise<void> {
-    const version=this.configVersion;this.started=true;
+    const version = this.configVersion;
+    this.started = true;
     try {
       await this.config.transport.connect();
-      if (this.disposed||version!==this.configVersion) return;
+      if (this.disposed || version !== this.configVersion) return;
       this.connectionStatus = "connected";
       await this.history.list();
-      if (this.disposed||version!==this.configVersion) return;
+      if (this.disposed || version !== this.configVersion) return;
       if (this.history.items[0]) await this.select(this.history.items[0].id);
       else await this.create();
     } catch (e) {
@@ -167,9 +169,9 @@ export class ChatEngine {
     this.notify();
   }
   async create(): Promise<void> {
-    const version=this.configVersion;
+    const version = this.configVersion;
     const item = await this.history.create();
-    if(this.disposed||version!==this.configVersion)return;
+    if (this.disposed || version !== this.configVersion) return;
     await this.select(item.id);
   }
   async select(conversationId: string): Promise<void> {
@@ -202,7 +204,7 @@ export class ChatEngine {
     this.notify();
   }
   async delete(conversationId: string): Promise<void> {
-    const version=this.configVersion;
+    const version = this.configVersion;
     this.titleControllers.get(conversationId)?.abort();
     this.stop(conversationId);
     const draft = this.history.draft(conversationId);
@@ -211,7 +213,7 @@ export class ChatEngine {
       .list(conversationId)
       .forEach((m) => m.attachments.forEach((a) => this.uploads.release(a)));
     await this.history.delete(conversationId);
-    if(this.disposed||version!==this.configVersion)return;
+    if (this.disposed || version !== this.configVersion) return;
     this.messages.removeConversation(conversationId);
     if (this.activeId === conversationId) {
       if (this.history.items[0]) await this.select(this.history.items[0].id);

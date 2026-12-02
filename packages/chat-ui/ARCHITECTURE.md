@@ -25,6 +25,8 @@ A send reserves user and assistant IDs before transport starts. Abort and genera
 
 ## Host integration
 
-p0323 frontend declares Nuxt 2.15.6; installed Vue is 2.7.16, Webpack 4. SDK packaged as ES2019 ESM/CJS with optional React peer. Nuxt demo loads the installed tarball's browser files from static assets via native dynamic import in mounted; this avoids Webpack 4 parsing modern dependency syntax. No host dependency upgrades.
+p0323 frontend declares Nuxt 2.15.6; installed Vue is 2.7.16, Webpack 4. SDK is packaged as ES2019 ESM/CJS with an optional React peer. The browser-only PDF.js Node adapter expression is normalized at library build time for Webpack 4 parsing. Tiny physical entry files complement the exports map for older bundlers. The Nuxt route imports the installed package, uses build.transpile, and registers only in mounted. No built SDK files are copied into host static/.
+
+I18n is scoped to each mounted widget, with twenty complete catalogs, typed overrides and RTL metadata. Live UI configuration replaces DOM while retaining engine state, selection, scroll, theme and any open attachment. Appearance tokens and logos are validated before applying changes. Backend replacement builds/validates new dependencies first, stops old generations, removes subscriptions, swaps provider callbacks and reloads history with version guards against stale responses.
 
 Webhook receivers live on the backend: signature verification → deduplication → event bridge → SSE/WebSocket → SDK. Browser has no webhook receiver.

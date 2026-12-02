@@ -1,9 +1,5 @@
 import { ChatEngine, CustomTransport } from "../core";
-import type {
-  ChatMessage,
-  Conversation,
-  HistoryProvider,
-} from "../types";
+import type { ChatMessage, Conversation, HistoryProvider } from "../types";
 /** Explicit demo backend: in-memory state, never enabled by production SDK defaults. */
 export function createMockEngine(): ChatEngine {
   const conversations: Conversation[] = [];

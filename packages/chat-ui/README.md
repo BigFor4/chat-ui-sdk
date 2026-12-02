@@ -20,7 +20,7 @@ Playground: http://localhost:5184. Default mode is a dedicated in-memory mock ba
 ## Install
 
 ```sh
-npm install ./your-scope-chat-ui-0.1.0.tgz
+npm install ./your-scope-chat-ui-0.2.0.tgz
 # React hosts also install their own React / React DOM.
 ```
 
@@ -138,6 +138,75 @@ Multiple files, paste image, mixed text/image paste, drag/drop, previews, remova
 
 Copy uses navigator.clipboard then a temporary textarea fallback; denial is surfaced in the widget with manual-copy guidance. Plain text paste preserves native textarea selection; mixed clipboard files are processed in the composer only. Clipboard requires browser permissions and usually a secure context.
 
+## Live project configuration, branding and language
+
+```tsx
+<ChatWidget
+  engine={engine}
+  language={appLanguage} // en, vi, zh-CN, etc. Updates on every prop change.
+  backend={backendConfig} // Replace the config object when the app changes endpoints/auth.
+  branding={{
+    name: "Esti-mate Chat",
+    logoUrl: "/assets/company-logo.svg",
+    logoAlt: "Esti-mate",
+    assistantName: "Esti-mate Assistant",
+    welcomeTitle: "How can we help?",
+    welcomeDescription: "Ask about your project or share a drawing.",
+    footerText: "Review estimates before use.",
+  }}
+  appearance={{
+    colors: { primary: "#526b43", primarySoft: "#f0f5e9" },
+    dark: { primary: "#b5d98e", background: "#152019", text: "#eff6ec" },
+    fontFamily: "Arial, sans-serif",
+    borderRadius: "20px",
+    sidebarWidth: "270px",
+  }}
+/>
+```
+
+React props update the existing engine without a page reload. Chat/drafts/selected files survive UI changes. In plain JavaScript use the mounted handle or custom-element properties:
+
+```ts
+await widget.updateOptions({ language: "vi", branding: { name: "Project B" } });
+widget.language = "ja";
+widget.branding = { name: "Support Desk", logoUrl: "/support-logo.svg" };
+widget.appearance = { colors: { primary: "#6c45c9" } };
+widget.backend = nextBackendConfig;
+// For a direct mount: await handle.updateOptions({...});
+// For Core only: await engine.updateBackend(nextBackendConfig);
+```
+
+For Vue 2/3, watch the host's language/config props and assign these widget properties; `examples/vue2/Chat.vue` and `examples/vue3/Chat.vue` include watchers. JavaScript variables are not globally observed: React rerenders, Vue watchers, property assignment, or updateOptions explicitly apply changes. For React use immutable config/branding/appearance objects, not in-place nested mutation.
+
+`languages` and `catalogs` are exported from the root and `/i18n`. Supported language keys: en, zh-CN, es, hi, ar, fr, bn, pt, ru, ur, id, de, ja, ha, tr, ko, it, fa, th, vi. Arabic, Urdu and Persian use RTL. Labels, placeholders, timestamps, message actions, SDK-owned errors and preview modal controls follow the selected language. User messages, backend diagnostics, conversation topics and custom brand text remain application data and are not automatically translated.
+
+Override individual labels per project, with built-in translations as fallback:
+
+```ts
+await widget.updateOptions({
+  language: "vi",
+  translations: {
+    vi: { sendMessage: "Gửi yêu cầu", emptyTitle: "Bạn cần hỗ trợ gì?" },
+  },
+});
+```
+
+Appearance tokens: background, surface, text, muted, border, primary, primarySoft and error. `colors` applies to both themes; `light` and `dark` override it per theme. Logo URLs use relative assets or http(s); raw HTML/SVG markup is not inserted. `branding` also supports userName, assistantAvatarUrl, sidebarText and showFooter. Project identity changes do not rename conversations that already have their own topic.
+
+`BackendConnectionConfig` extends BackendConfig with `transport:{type:'http'}`, `{type:'sse'}` or `{type:'websocket',url,parse,...WebSocketOptions}`. Pass a complete replacement, including your parsers and current authentication; old credentials are not silently carried to a different domain. SDK validates a replacement before disconnecting the current connection. It cancels active generations, ignores stale responses, reconnects, reloads history and retains drafts keyed by conversation ID. Switching to a different project/account should use its own engine to keep data isolated. Low-level `engine.updateConfig` accepts replacement transport/history/upload callbacks too.
+
+For webhook-driven systems use a backend receiver and event bridge. With SSE, `endpoints.webhookEvents` configures a backend bridge accepting the chat POST and returning normalized forwarded events. WebSocket bridges use transport.url. These URLs update live just like the API endpoints; the SDK does not expose a browser webhook receiver. Backend signature verification and deduplication remain server responsibilities.
+
+## Nuxt 2 direct package installation
+
+The sample host uses a normal package.json dependency and yarn.lock entry, not copied SDK assets:
+
+```sh
+yarn add @your-scope/chat-ui@file:../chat-ui-sdk/artifacts/your-scope-chat-ui-0.2.0.tgz
+```
+
+Add `@your-scope/chat-ui` to build.transpile, then import it after mounted. Physical subpath entry files support Webpack 4 in addition to the modern exports map. `/testing` exports createMockEngine as an explicit opt-in demo backend. Third-party rendering libraries are bundled into lazy chunks, so consumers do not install them separately; their licenses ship with the SDK.
+
 ## File preview modal
 
 Click an attachment in the composer or sent message to open the same accessible modal. Escape, close button and backdrop dismiss it; focus returns to the opener. Download always uses the original file.
@@ -188,7 +257,7 @@ Markdown passes through DOMPurify with raw media/forms/styles removed. Links and
 - History failure: configure all three parsers and history/conversation endpoints or provide callbacks.
 - No streaming: check Content-Type and proxy buffering, and keep assistant IDs consistent.
 - Upload failure: configure upload parser and validate CORS, MIME, size server limits.
-- Nuxt 2 parser errors: use the native browser asset bridge demonstrated in the real host route, avoiding Webpack 4 parsing modern bundles.
+- Nuxt 2: transpile `@your-scope/chat-ui` in nuxt.config.js. Physical entry files support Webpack 4 without copying SDK build files into static/.
 - React StrictMode: create/dispose engines inside an effect; do not reuse a disposed engine.
 
 See [COMPATIBILITY.md](COMPATIBILITY.md) and [REPORT.md](REPORT.md) for actual verification and remaining limitations.

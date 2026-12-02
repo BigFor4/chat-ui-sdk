@@ -2,15 +2,15 @@
 
 Verified on 2026-12-02 with local Google Chrome, Node 24.16.0, TypeScript 5.7.3 and the npm tarball. These results cover the tested integration paths, not every framework feature/version.
 
-| Integration      | Version                             | Verified evidence                                                                        |
-| ---------------- | ----------------------------------- | ---------------------------------------------------------------------------------------- |
-| Vanilla          | Native ES modules / Custom Elements | Playwright: registration, send, streaming, reconnect UI lifecycle, clipboard denial      |
-| React            | 16.14.0, 17.0.2, 18.3.1, 19.0.0     | Isolated tarball npm install, ESM/CJS SSR import without DOM, browser mount/send/unmount |
-| Vue 2            | 2.7.16                              | Real Nuxt host route with native custom element; desktop and mobile                      |
-| Nuxt 2           | 2.15.6, Webpack 4.47.0              | Real dev compiler and `/chat-sdk` browser route; streaming, themes, DOCX/XLSX/PDF modals |
-| Vue 3            | 3.5.13                              | Isolated tarball install and browser mount/send/unmount                                  |
-| Nuxt 3           | Unspecified                         | ClientOnly recipe supplied; framework build not verified                                 |
-| Next Pages / App | Unspecified                         | Client-only recipes supplied; framework builds not verified                              |
+| Integration      | Version                             | Verified evidence                                                                                                                                                         |
+| ---------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vanilla          | Native ES modules / Custom Elements | Playwright: registration, send, streaming, reconnect UI lifecycle, clipboard denial                                                                                       |
+| React            | 16.14.0, 17.0.2, 18.3.1, 19.0.0     | Isolated tarball npm install, ESM/CJS SSR import without DOM, browser mount/send/unmount                                                                                  |
+| Vue 2            | 2.7.16                              | Real Nuxt host route with native custom element; desktop and mobile                                                                                                       |
+| Nuxt 2           | 2.15.6, Webpack 4.47.0              | Real dev compiler and `/chat-sdk` browser route; streaming, themes, DOCX/XLSX/PDF modals. Direct installed-package integration is checked by verify-nuxt-host after build |
+| Vue 3            | 3.5.13                              | Isolated tarball install and browser mount/send/unmount                                                                                                                   |
+| Nuxt 3           | Unspecified                         | ClientOnly recipe supplied; framework build not verified                                                                                                                  |
+| Next Pages / App | Unspecified                         | Client-only recipes supplied; framework builds not verified                                                                                                               |
 
 Nuxt host is configured `ssr:false`; that is not evidence of a Nuxt SSR deployment. SSR package imports were verified separately in Node for root/core/react ESM and CJS. React 16.8 is an API target; only the listed patch versions were exercised. Development uses React 18.3.1 and Jotai 2.10.3. Jotai is not part of the SDK's dependency or peer graph.
 

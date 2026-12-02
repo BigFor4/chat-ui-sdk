@@ -497,7 +497,13 @@ export function mountChatWidget(
         (Object.keys(patch) as (keyof WidgetOptions)[]).some(
           (key) =>
             key !== "backend" &&
-            ((key === "translations" && patch.translations !== undefined) ||
+            (([
+              "translations",
+              "branding",
+              "appearance",
+              "filePreview",
+            ].includes(key) &&
+              patch[key] !== undefined) ||
               options[key] !== old[key]),
         )
       ) {

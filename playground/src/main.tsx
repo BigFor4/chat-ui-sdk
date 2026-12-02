@@ -1,5 +1,5 @@
 import { languages, type LanguageCode } from "../../packages/chat-ui/src/i18n";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import { atom, useAtom } from "jotai";
 import { ChatWidget } from "../../packages/chat-ui/src/react";
@@ -20,6 +20,17 @@ import { createMockEngine } from "./mock";
 import "./playground.scss";
 const modeAtom = atom("mock");
 function App() {
+  const [chatName, setChatName] = useState("Chat Studio"),
+    [logoUrl, setLogoUrl] = useState(""),
+    [primary, setPrimary] = useState("#5965dc");
+  const branding = useMemo(
+    () => ({ name: chatName, ...(logoUrl ? { logoUrl } : {}) }),
+    [chatName, logoUrl],
+  );
+  const appearance = useMemo(
+    () => ({ colors: { primary, primarySoft: `${primary}18` } }),
+    [primary],
+  );
   const [language, setLanguage] = useState<LanguageCode>("en");
   const [mode, setMode] = useAtom(modeAtom),
     [engine, setEngine] = useState(createMockEngine),
@@ -153,11 +164,44 @@ function App() {
             </p>
           </details>
         )}
+        <details className="branding-controls">
+          <summary>Project appearance</summary>
+          <label>
+            Chat name
+            <input
+              aria-label="Chat name"
+              value={chatName}
+              onChange={(event) => setChatName(event.target.value)}
+            />
+          </label>
+          <label>
+            Logo URL
+            <input
+              aria-label="Logo URL"
+              value={logoUrl}
+              onChange={(event) => setLogoUrl(event.target.value)}
+            />
+          </label>
+          <label>
+            Primary color
+            <input
+              aria-label="Primary color"
+              type="color"
+              value={primary}
+              onChange={(event) => setPrimary(event.target.value)}
+            />
+          </label>
+        </details>
         <button type="submit">Apply configuration</button>
         <span className="error">{error}</span>
       </form>
       <div className="preview">
-        <ChatWidget engine={engine} language={language} />
+        <ChatWidget
+          engine={engine}
+          language={language}
+          branding={branding}
+          appearance={appearance}
+        />
       </div>
     </div>
   );

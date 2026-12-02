@@ -7,4 +7,4 @@ These are source recipes for your existing framework app, not prebuilt standalon
 - Nuxt 2 registers only after mounted; Nuxt 3 uses ClientOnly.
 - Next App Router wraps a client component; Pages uses dynamic SSR disabled.
 - Host owns ChatEngine and must dispose it at teardown. Widget destruction only detaches UI so an engine can survive UI remounts.
-- React example assumes ordinary mount; for StrictMode effect replay, create engine inside the effect as shown in the playground lifecycle.
+- React example creates/disposes its engine inside an effect. Pass language/backend/branding/appearance props from project state; Vue examples include watchers for the equivalent properties.

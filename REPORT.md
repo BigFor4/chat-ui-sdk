@@ -31,21 +31,21 @@ npm run build
 npm run pack:sdk
 ```
 
-Tarball: artifacts/your-scope-chat-ui-0.1.0.tgz. Package not published to a registry.
+Tarball: artifacts/your-scope-chat-ui-0.2.0.tgz. Package not published to a registry.
 
 ```sh
 cd /media/dangnh/dev4/dwg-vue/p0323-esti-mate-maintenance-frontend
-npm run chat-sdk:install
+yarn add @your-scope/chat-ui@file:../chat-ui-sdk/artifacts/your-scope-chat-ui-0.2.0.tgz
 NODE_OPTIONS=--openssl-legacy-provider yarn dev
 ```
 
-Open http://localhost:3100/chat-sdk/. It is an explicit mock preview and does not call the application's production backend. Installed tarball lives in tools/chat-sdk-runtime; browser assets are synchronized into static/chat-sdk. No changes to Nuxt/Vue versions or legacy yarn.lock. SDK SSR import is deferred from DOM registration; host bridge runs only in mounted.
+Open http://localhost:3100/chat-sdk/. It is an explicit mock preview and does not call the application's production backend. SDK is installed as a direct package.json dependency with yarn.lock. The route imports the installed package and its explicit /testing entry; Nuxt transpiles this dependency for Webpack 4. The earlier static asset bridge and isolated runtime are superseded and removed. No changes to Nuxt/Vue versions are required.
 
 ## Validation
 
 - TypeScript strict and ESLint passed.
-- 24 unit tests passed: state/drafts/history, streaming, late cancellation, retries, upload limits/failure/retry, preserving edits during upload, clipboard file extraction, HTTP authentication/origin/retry, SSE fragmented UTF-8/CRLF/error, WebSocket completion/stop and preview format selection.
-- 8 Playwright integration cases passed: desktop/mobile composer/history/drafts/streaming/stop/copy/paste/drop/theme, sanitization, Vanilla lifecycle/clipboard denial, file modal for DOCX/XLSX/PDF/text/pasted image, unsupported file and malformed document handling.
+- 31 unit tests passed: state/drafts/history, streaming, late cancellation, retries, upload limits/failure/retry, preserving edits during upload, clipboard file extraction, HTTP authentication/origin/retry, SSE fragmented UTF-8/CRLF/error, WebSocket completion/stop and preview format selection.
+- 14 Playwright integration cases passed: desktop/mobile composer/history/drafts/streaming/stop/copy/paste/drop/theme, sanitization, Vanilla lifecycle/clipboard denial, file modal for DOCX/XLSX/PDF/text/pasted image, unsupported file and malformed document handling.
 - SDK ESM/CJS/declarations/maps/CSS and playground production builds passed; npm pack passed.
 - Packed package installed and tested against React 16.14/17.0.2/18.3.1/19.0.0 with SSR ESM/CJS imports and real browser mount/send/unmount. Vue 3.5.13 fixture passed.
 - Real Nuxt 2.15.6 / Vue 2.7.16 / Webpack 4.47.0 route passed desktop/mobile checks, including lazy document viewers from installed package assets. No browser page errors during those checks.
@@ -63,3 +63,7 @@ Open http://localhost:3100/chat-sdk/. It is an explicit mock preview and does no
 ## First-message title update
 
 Automatic topic naming now saves via HistoryProvider.rename on the first user message, updates header/history, supports a host summarization callback, and preserves manual names. Added seven unit cases covering extraction, persistence, later messages, callback fallback/failure/disable and rename races; browser coverage verifies visible title updates and manual rename preservation.
+
+## Project customization and live configuration
+
+Twenty locale catalogs, RTL for ar/ur/fa, per-project translation overrides, dynamic React props, Web Component properties and updateOptions are implemented. Project branding supports name/logo/assistant identity/welcome/footer; appearance supports theme palettes, font, rounding and sidebar width. Core updateBackend/updateConfig replace endpoints/auth/transports and isolate stale requests. Browser tests cover all locale keys, open modal translation, streaming language switches, project branding changes, API/auth/upload/history URL replacement, SSE webhook bridge replacement and WebSocket A→B replacement.

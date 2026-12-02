@@ -20,7 +20,7 @@ try {
       "--ignore-scripts",
       "--no-audit",
       "--no-fund",
-      resolve("artifacts/your-scope-chat-ui-0.1.0.tgz"),
+      resolve("artifacts/your-scope-chat-ui-0.2.0.tgz"),
       "vue@3.5.13",
     ],
     { cwd: dir, stdio: "pipe" },

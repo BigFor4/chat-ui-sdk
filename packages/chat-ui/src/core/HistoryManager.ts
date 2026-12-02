@@ -54,9 +54,9 @@ export class HistoryManager {
     this.drafts.delete(id);
   }
   async create(): Promise<Conversation> {
-    const version=this.providerVersion;
+    const version = this.providerVersion;
     const item = await this.provider.create("New conversation");
-    if(version===this.providerVersion)this.items = [item, ...this.items];
+    if (version === this.providerVersion) this.items = [item, ...this.items];
     return item;
   }
   async rename(
@@ -98,12 +98,13 @@ export class HistoryManager {
     }
   }
   async delete(id: string): Promise<void> {
-    const provider=this.provider,version=this.providerVersion;
+    const provider = this.provider,
+      version = this.providerVersion;
     this.revisions.set(id, this.revision(id) + 1);
     await this.renames.get(id)?.catch(() => {});
-    if(version!==this.providerVersion)return;
+    if (version !== this.providerVersion) return;
     await provider.delete(id);
-    if(version!==this.providerVersion)return;
+    if (version !== this.providerVersion) return;
     this.items = this.items.filter((c) => c.id !== id);
     this.removeDraft(id);
   }

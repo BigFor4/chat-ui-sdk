@@ -66,7 +66,7 @@
   "sidebarFooter": "Chat UI SDK · asli browser",
   "uploadTooLarge": "File {name} melebihi batas unggahan {size} byte",
   "unsupportedType": "Jenis file tidak didukung: {type}",
-  "uploadRequired": "Atur endpoint atau callback unggahan",
+  "uploadRequired": "Sediakan callback unggahan aplikasi",
   "uploadFailed": "Unggahan gagal",
   "historyFailed": "Tidak dapat memuat riwayat",
   "unknownError": "Kesalahan tidak diketahui",

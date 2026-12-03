@@ -1,28 +1,21 @@
-import { languages, type LanguageCode } from "../../packages/chat-ui/src/i18n";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { atom, useAtom } from "jotai";
+import { languages, type LanguageCode } from "../../packages/chat-ui/src/i18n";
 import { ChatWidget } from "../../packages/chat-ui/src/react";
-import {
-  BackendClient,
-  ChatEngine,
-  HttpTransport,
-  SseTransport,
-  WebSocketTransport,
-} from "../../packages/chat-ui/src/core";
-import type {
-  ChatEvent,
-  Conversation,
-  Page,
-  ChatMessage,
-} from "../../packages/chat-ui/src/types";
+import { ChatEngine } from "../../packages/chat-ui/src/core";
+import type { ChatData } from "../../packages/chat-ui/src/types";
 import { createMockEngine } from "./mock";
 import "./playground.scss";
 const modeAtom = atom("mock");
 function App() {
-  const [chatName, setChatName] = useState("Chat Studio"),
+  const [language, setLanguage] = useState<LanguageCode>("en"),
+    [chatName, setChatName] = useState("Chat Studio"),
     [logoUrl, setLogoUrl] = useState(""),
     [primary, setPrimary] = useState("#5965dc");
+  const [mode, setMode] = useAtom(modeAtom),
+    [engine, setEngine] = useState(createMockEngine),
+    [error, setError] = useState("");
   const branding = useMemo(
     () => ({ name: chatName, ...(logoUrl ? { logoUrl } : {}) }),
     [chatName, logoUrl],
@@ -31,10 +24,6 @@ function App() {
     () => ({ colors: { primary, primarySoft: `${primary}18` } }),
     [primary],
   );
-  const [language, setLanguage] = useState<LanguageCode>("en");
-  const [mode, setMode] = useAtom(modeAtom),
-    [engine, setEngine] = useState(createMockEngine),
-    [error, setError] = useState("");
   useEffect(() => {
     void engine.initialize();
     return () => engine.dispose();
@@ -43,62 +32,30 @@ function App() {
     <div className="playground">
       <form
         className="settings"
-        onSubmit={(e) => {
-          e.preventDefault();
+        onSubmit={(event) => {
+          event.preventDefault();
           try {
-            const form = new FormData(e.currentTarget);
-            if (mode === "mock") {
-              setEngine(createMockEngine());
-              return;
+            if (mode === "mock") setEngine(createMockEngine());
+            else {
+              const data = JSON.parse(
+                String(new FormData(event.currentTarget).get("data")),
+              ) as ChatData;
+              if (
+                !Array.isArray(data.messages) ||
+                !Array.isArray(data.conversations)
+              )
+                throw new Error("Provide messages and conversations arrays");
+              setEngine(new ChatEngine({ data }));
             }
-            const value = (key: string) => String(form.get(key) || "");
-            const parseEvents = (data: unknown): ChatEvent[] => {
-              if (!Array.isArray(data))
-                throw new Error(
-                  "Demo backend expects an array of normalized ChatEvents",
-                );
-              return data as ChatEvent[];
-            };
-            const client = new BackendClient({
-              api: {
-                baseUrl: value("base"),
-                tokenProvider: () => value("token"),
-              },
-              endpoints: {
-                sendMessage: value("send"),
-                upload: value("upload"),
-                history: value("history"),
-                conversations: value("conversations"),
-                sse: value("sse"),
-              },
-              parseEvents,
-              parseUpload: (data) => data as { id: string; url: string },
-              parseHistory: (data) => data as Page<ChatMessage>,
-              parseConversations: (data) => data as Page<Conversation>,
-              parseConversation: (data) => data as Conversation,
-            });
-            const transport =
-              mode === "ws"
-                ? new WebSocketTransport({
-                    url: value("ws"),
-                    parse: parseEvents,
-                  })
-                : mode === "sse"
-                  ? new SseTransport(client)
-                  : new HttpTransport(client);
-            setEngine(
-              new ChatEngine({
-                transport,
-                history: client.history(),
-                upload: client.upload,
-              }),
-            );
             setError("");
-          } catch (err) {
-            setError(String(err));
+          } catch (e) {
+            setError(String(e));
           }
         }}
       >
+        <strong>
+          Chat UI SDK <small>PLAYGROUND</small>
+        </strong>
         <label>
           Language
           <select
@@ -115,54 +72,39 @@ function App() {
             ))}
           </select>
         </label>
-        <strong>
-          Chat UI SDK <small>PLAYGROUND</small>
-        </strong>
         <label>
-          Transport
+          Data source
           <select
-            aria-label="Transport"
             value={mode}
-            onChange={(e) => setMode(e.target.value)}
+            onChange={(event) => setMode(event.target.value)}
           >
-            <option value="mock">Mock backend</option>
-            <option value="http">HTTP</option>
-            <option value="sse">SSE</option>
-            <option value="ws">WebSocket</option>
+            <option value="mock">In-memory callbacks</option>
+            <option value="data">Host data preview</option>
           </select>
         </label>
-        {mode !== "mock" && (
-          <details open>
-            <summary>Backend configuration</summary>
-            {[
-              ["base", "API base URL", ""],
-              ["token", "Browser token", ""],
-              ["send", "Chat endpoint", "/chat/send"],
-              ["upload", "Upload endpoint", "/files/upload"],
-              ["history", "History endpoint", "/chat/history"],
-              [
-                "conversations",
-                "Conversations endpoint",
-                "/chat/conversations",
-              ],
-              ["sse", "SSE endpoint", "/chat/stream"],
-              ["ws", "WebSocket URL", ""],
-            ].map(([name, label, value]) => (
-              <label key={name}>
-                {label}
-                <input
-                  name={name}
-                  type={name === "token" ? "password" : "text"}
-                  defaultValue={value}
-                />
-              </label>
-            ))}
-            <p>
-              Browser tokens are inspectable. Use a backend proxy for long-lived
-              secrets. WebSocket authentication uses a secure cookie or a custom
-              authenticate callback.
-            </p>
-          </details>
+        {mode === "data" && (
+          <label>
+            Host data
+            <textarea
+              name="data"
+              aria-label="Host data"
+              defaultValue={JSON.stringify(
+                {
+                  conversations: [
+                    {
+                      id: "example",
+                      title: "Supplied history",
+                      updatedAt: new Date().toISOString(),
+                    },
+                  ],
+                  activeConversationId: "example",
+                  messages: [],
+                },
+                null,
+                2,
+              )}
+            />
+          </label>
         )}
         <details className="branding-controls">
           <summary>Project appearance</summary>

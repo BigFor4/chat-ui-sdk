@@ -1,5 +1,6 @@
 import type { Attachment, Conversation, HistoryProvider } from "../types";
 export class HistoryManager {
+  controlled = false;
   items: Conversation[] = [];
   cursor?: string;
   loading = false;
@@ -56,7 +57,8 @@ export class HistoryManager {
   async create(): Promise<Conversation> {
     const version = this.providerVersion;
     const item = await this.provider.create("New conversation");
-    if (version === this.providerVersion) this.items = [item, ...this.items];
+    if (!this.controlled && version === this.providerVersion)
+      this.items = [item, ...this.items];
     return item;
   }
   async rename(
@@ -83,6 +85,7 @@ export class HistoryManager {
           return;
         await provider.rename(id, title.trim());
         if (
+          !this.controlled &&
           providerVersion === this.providerVersion &&
           this.revision(id) === revision
         )
@@ -105,6 +108,7 @@ export class HistoryManager {
     if (version !== this.providerVersion) return;
     await provider.delete(id);
     if (version !== this.providerVersion) return;
+    if (this.controlled) return;
     this.items = this.items.filter((c) => c.id !== id);
     this.removeDraft(id);
   }

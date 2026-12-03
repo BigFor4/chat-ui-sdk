@@ -1,39 +1,44 @@
 <template><div ref="host" style="height: 90vh" /></template>
 <script>
-import { makeEngine } from "../shared/config";
 export default {
   props: {
+    data: { type: Object, required: true },
+    actions: { type: Object, default: undefined },
     language: { type: String, default: "en" },
-    backend: { type: Object, default: undefined },
     branding: { type: Object, default: undefined },
     appearance: { type: Object, default: undefined },
   },
   async mounted() {
-    const { registerChatWidget } = await import("@your-scope/chat-ui");
+    const { registerChatWidget } = await import("@sdk/chat-ui");
+    if (this.chatDisposed) return;
     registerChatWidget();
-    this.chatEngine = makeEngine(window.location.origin, async () => "");
     const widget = document.createElement("chat-widget");
     widget.style.cssText = "display:block;height:100%";
     widget.options = {
-      engine: this.chatEngine,
+      data: this.data,
+      actions: this.actions,
       language: this.language,
-      backend: this.backend,
       branding: this.branding,
       appearance: this.appearance,
     };
     this.chatWidget = widget;
     this.$refs.host.appendChild(widget);
-    await this.chatEngine.initialize();
   },
   watch: {
-    language(value) {
-      if (this.chatWidget) this.chatWidget.language = value;
-    },
-    backend: {
+    data: {
       deep: true,
       handler(value) {
-        if (this.chatWidget && value) this.chatWidget.backend = value;
+        if (this.chatWidget) this.chatWidget.data = value;
       },
+    },
+    actions: {
+      deep: true,
+      handler(value) {
+        if (this.chatWidget) this.chatWidget.actions = value;
+      },
+    },
+    language(value) {
+      if (this.chatWidget) this.chatWidget.language = value;
     },
     branding: {
       deep: true,
@@ -49,7 +54,8 @@ export default {
     },
   },
   beforeUnmount() {
-    this.chatEngine?.dispose();
+    this.chatDisposed = true;
+    this.chatWidget?.remove();
   },
 };
 </script>

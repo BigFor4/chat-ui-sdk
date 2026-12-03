@@ -1,10 +1,9 @@
-# Integration recipes
+# Host data integration recipes
 
-These are source recipes for your existing framework app, not prebuilt standalone apps. Install the SDK tarball and copy the relevant component plus shared/config.ts. Configure your real URL, authentication and parsers; placeholder URLs intentionally do not connect to any service. The examples use normalized JSON contracts; validate data from untrusted backends with your schema library.
+Examples render messages and conversation history supplied by your application. SDK components accept data, actions, language, branding and appearance. They have no API-key, endpoint, transport or authentication configuration.
 
-- Vanilla example needs a Vite-like bundler because it imports npm modules and shared TypeScript.
-- Vue examples mount native elements imperatively, so no Vue custom-element compiler configuration is needed.
-- Nuxt 2 registers only after mounted; Nuxt 3 uses ClientOnly.
-- Next App Router wraps a client component; Pages uses dynamic SSR disabled.
-- Host owns ChatEngine and must dispose it at teardown. Widget destruction only detaches UI so an engine can survive UI remounts.
-- React example creates/disposes its engine inside an effect. Pass language/backend/branding/appearance props from project state; Vue examples include watchers for the equivalent properties.
+The host implements send/stop/upload/history callbacks using its existing service/state layer, then supplies updated data. Stream tokens by updating messages props or passing normalized data events to an explicitly owned ChatEngine.receive. Long-lived provider secrets must stay on your server; putting them into any browser code still exposes them.
+
+Vue 2/3 recipes watch data and callback props. Nuxt registers only after mounted. Next App uses a client component; Pages dynamically disables SSR. Use immutable React state. Vue 2 needs $set for new object properties or replace the containing object. No app requires React for native custom-element usage.
+
+These are source recipes for existing apps, not standalone framework projects. Vanilla uses a bundler for the shared TypeScript helper. Compatibility evidence is in COMPATIBILITY.md.

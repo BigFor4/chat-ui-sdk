@@ -66,7 +66,7 @@
   "sidebarFooter": "Chat UI SDK · رابط بومی مرورگر",
   "uploadTooLarge": "فایل {name} از حد بارگذاری {size} بایت بزرگ‌تر است",
   "unsupportedType": "نوع فایل پشتیبانی نمی‌شود: {type}",
-  "uploadRequired": "نشانی یا تابع بارگذاری را تنظیم کنید",
+  "uploadRequired": "تابع بارگذاری برنامه میزبان را ارائه دهید",
   "uploadFailed": "بارگذاری ناموفق",
   "historyFailed": "تاریخچه بارگذاری نشد",
   "unknownError": "خطای ناشناخته",

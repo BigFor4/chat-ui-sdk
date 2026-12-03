@@ -66,7 +66,7 @@
   "sidebarFooter": "Chat UI SDK · natif du navigateur",
   "uploadTooLarge": "Le fichier {name} dépasse la limite de {size} octets",
   "unsupportedType": "Type de fichier non pris en charge : {type}",
-  "uploadRequired": "Configurez un endpoint ou callback d’envoi",
+  "uploadRequired": "Fournissez un callback d’envoi de l’application",
   "uploadFailed": "Échec de l’envoi",
   "historyFailed": "Impossible de charger l’historique",
   "unknownError": "Erreur inconnue",

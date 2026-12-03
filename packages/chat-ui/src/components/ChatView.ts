@@ -1,3 +1,5 @@
+import { ChatEngine } from "../core/ChatEngine";
+import { assertDataOnly } from "../core/dataOnly";
 import { translateError } from "../i18n";
 import {
   validateAppearance,
@@ -30,13 +32,18 @@ interface ViewHandle {
   getState(): ViewState;
   restoreState(state: ViewState): void;
 }
+type ResolvedOptions = WidgetOptions & { engine: ChatEngine };
 export interface WidgetHandle {
+  readonly engine: ChatEngine;
   element: HTMLElement;
   updateOptions(options: Partial<WidgetOptions>): Promise<void>;
   destroy(): void;
   setTheme(theme: "light" | "dark"): void;
 }
-function createChatView(host: HTMLElement, options: WidgetOptions): ViewHandle {
+function createChatView(
+  host: HTMLElement,
+  options: ResolvedOptions,
+): ViewHandle {
   const { engine } = options;
   const language = options.language ?? "en",
     t = createTranslator(language, options.translations);
@@ -137,6 +144,7 @@ function createChatView(host: HTMLElement, options: WidgetOptions): ViewHandle {
     resize();
     send.disabled =
       !!options.disabled ||
+      !engine.config.actions?.send ||
       (!engine.busy &&
         !textarea.value.trim() &&
         !engine.draft.attachments.length);
@@ -222,7 +230,11 @@ function createChatView(host: HTMLElement, options: WidgetOptions): ViewHandle {
     renderedHistory = "",
     renderedAttachments = "";
   function render(): void {
-    connection.textContent = `● ${t(engine.connectionStatus)}`;
+    connection.textContent = engine.busy ? `● ${t("generating")}` : "";
+    const createButton =
+      sidebar.querySelector<HTMLButtonElement>(".chat-button");
+    if (createButton)
+      createButton.disabled = !engine.config.actions?.createConversation;
     const conversations = JSON.stringify([
       engine.history.items,
       engine.activeId,
@@ -265,6 +277,9 @@ function createChatView(host: HTMLElement, options: WidgetOptions): ViewHandle {
             "×",
           ),
         );
+        const actions = row.querySelectorAll("button");
+        actions[1].disabled = !engine.config.actions?.renameConversation;
+        actions[2].disabled = !engine.config.actions?.deleteConversation;
         history.append(row);
       }
       if (engine.history.cursor)
@@ -326,6 +341,7 @@ function createChatView(host: HTMLElement, options: WidgetOptions): ViewHandle {
             t,
             language,
             options.branding,
+            !!(engine.config.actions?.retry ?? engine.config.actions?.send),
           ),
         ),
       );
@@ -405,10 +421,13 @@ function createChatView(host: HTMLElement, options: WidgetOptions): ViewHandle {
     send.title = engine.busy ? t("stopGeneration") : t("sendMessage");
     send.disabled =
       !!options.disabled ||
+      !engine.config.actions?.send ||
       (!engine.busy &&
         (!engine.activeId ||
           (!engine.draft.text.trim() && !engine.draft.attachments.length)));
-    textarea.disabled = !!options.disabled || !engine.activeId;
+    textarea.disabled =
+      !!options.disabled || !engine.activeId || !engine.config.actions?.send;
+    upload.disabled = textarea.disabled;
   }
   const unsubscribe = engine.changes.subscribe(render);
   render();
@@ -457,46 +476,85 @@ export function mountChatWidget(
   host: HTMLElement,
   initialOptions: WidgetOptions,
 ): WidgetHandle {
-  let options = { ...initialOptions };
+  assertDataOnly(initialOptions);
+  let owned = !initialOptions.engine;
+  let options: ResolvedOptions = {
+    ...initialOptions,
+    engine: initialOptions.engine ?? new ChatEngine(initialOptions),
+  };
+  if (initialOptions.engine) {
+    const config: Partial<import("../types").ChatConfig> = {};
+    for (const key of [
+      "data",
+      "actions",
+      "optimistic",
+      "conversationTitle",
+      "maxFileSize",
+      "allowedMimeTypes",
+    ] as const)
+      if (key in initialOptions)
+        Object.assign(config, { [key]: initialOptions[key] });
+    if (Object.keys(config).length)
+      void initialOptions.engine.updateConfig(config).catch((error) => {
+        initialOptions.onError?.(
+          error instanceof Error ? error : new Error(errorText(error)),
+        );
+      });
+  }
   validateAppearance(options.appearance);
   validateBranding(options.branding);
   if (options.language !== undefined && !isLanguageCode(options.language))
     throw new Error("Unsupported language code");
   let view = createChatView(host, options),
     destroyed = false;
-  const report = (error: unknown) => {
-    options.engine.error = errorText(error);
-    options.engine.notify();
-    options.onError?.(
-      error instanceof Error ? error : new Error(errorText(error)),
-    );
-  };
-  const configure = async (backend: WidgetOptions["backend"]) => {
-    if (backend)
-      try {
-        await options.engine.updateBackend(backend);
-      } catch (error) {
-        report(error);
-        throw error;
-      }
-  };
-  if (options.backend) void configure(options.backend).catch(() => {});
+  if (owned) void options.engine.initialize();
   return {
+    get engine() {
+      return options.engine;
+    },
     get element() {
       return view.element;
     },
     async updateOptions(patch) {
       if (destroyed) return;
+      assertDataOnly(patch);
       if (patch.language !== undefined && !isLanguageCode(patch.language))
         throw new Error("Unsupported language code");
       if (patch.appearance) validateAppearance(patch.appearance);
       if (patch.branding) validateBranding(patch.branding);
       const old = options;
-      options = { ...options, ...patch };
+      if (patch.engine && patch.engine !== old.engine) {
+        if (owned) old.engine.dispose();
+        owned = false;
+      }
+      options = {
+        ...options,
+        ...patch,
+        engine: patch.engine ?? options.engine,
+      };
+      const config: Partial<import("../types").ChatConfig> = {};
+      for (const key of [
+        "data",
+        "actions",
+        "optimistic",
+        "conversationTitle",
+        "maxFileSize",
+        "allowedMimeTypes",
+      ] as const)
+        if (key in patch) Object.assign(config, { [key]: patch[key] });
+      if (Object.keys(config).length) await options.engine.updateConfig(config);
+      const stateKeys = [
+        "data",
+        "actions",
+        "optimistic",
+        "conversationTitle",
+        "maxFileSize",
+        "allowedMimeTypes",
+      ];
       if (
         (Object.keys(patch) as (keyof WidgetOptions)[]).some(
           (key) =>
-            key !== "backend" &&
+            !stateKeys.includes(key) &&
             (([
               "translations",
               "branding",
@@ -512,7 +570,6 @@ export function mountChatWidget(
         view = createChatView(host, options);
         view.restoreState({ ...state, theme: patch.theme ?? state.theme });
       }
-      if (patch.backend) await configure(patch.backend);
     },
     setTheme(theme) {
       options.theme = theme;
@@ -522,6 +579,7 @@ export function mountChatWidget(
       if (destroyed) return;
       destroyed = true;
       view.destroy();
+      if (owned) options.engine.dispose();
     },
   };
 }

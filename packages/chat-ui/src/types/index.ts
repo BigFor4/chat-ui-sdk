@@ -13,6 +13,7 @@ export interface Attachment {
   url?: string;
   previewUrl?: string;
   file?: File;
+  blob?: Blob;
   status: "pending" | "uploading" | "uploaded" | "failed";
   progress: number;
   error?: string;
@@ -75,41 +76,52 @@ export type ChatEvent =
   | {
       type: "attachment.uploaded" | "attachment.failed";
       attachment: Attachment;
-    }
-  | {
-      type: "connection.status";
-      status: "connecting" | "connected" | "disconnected";
     };
-export interface ChatTransport {
-  connect(): Promise<void>;
-  disconnect(): void;
-  sendMessage(payload: SendMessagePayload, signal: AbortSignal): Promise<void>;
-  stopMessage?(conversationId: string): Promise<void>;
-  subscribe(listener: (event: ChatEvent) => void): () => void;
+/** Host-owned view data. Messages are supplied for their conversation IDs. */
+export interface ChatData {
+  conversations?: Conversation[];
+  messages?: ChatMessage[];
+  activeConversationId?: string;
+  loading?: boolean;
+  error?: string;
+  generating?: boolean;
+  historyCursor?: string;
+  messageCursor?: string;
 }
-export interface BackendConfig {
-  api: {
-    baseUrl: string;
-    apiKey?: string;
-    tokenProvider?: () => string | Promise<string>;
-    headers?: Record<string, string>;
-  };
-  endpoints: {
-    sendMessage: string;
-    upload?: string;
-    history?: string;
-    conversations?: string;
-    sse?: string;
-    /** Backend event bridge, never a browser webhook receiver. */
-    webhookEvents?: string;
-  };
-  timeout?: number;
-  retry?: { attempts: number; delayMs: number };
-  parseEvents?: (data: unknown, payload: SendMessagePayload) => ChatEvent[];
-  parseUpload?: (data: unknown, file: File) => Pick<Attachment, "id" | "url">;
-  parseHistory?: (data: unknown) => Page<ChatMessage>;
-  parseConversations?: (data: unknown) => Page<Conversation>;
-  parseConversation?: (data: unknown) => Conversation;
+export interface MessageActionContext {
+  signal: AbortSignal;
+  emit: (event: ChatEvent) => void;
+}
+export interface ChatActions {
+  send?: (
+    payload: SendMessagePayload,
+    context: MessageActionContext,
+  ) =>
+    | void
+    | ChatMessage
+    | ChatMessage[]
+    | Promise<void | ChatMessage | ChatMessage[]>;
+  retry?: (
+    payload: SendMessagePayload,
+    context: MessageActionContext,
+  ) =>
+    | void
+    | ChatMessage
+    | ChatMessage[]
+    | Promise<void | ChatMessage | ChatMessage[]>;
+  stop?: (conversationId: string) => void | Promise<void>;
+  selectConversation?: (conversationId: string) => void | Promise<void>;
+  createConversation?: (title: string) => Conversation | Promise<Conversation>;
+  renameConversation?: (id: string, title: string) => void | Promise<void>;
+  deleteConversation?: (id: string) => void | Promise<void>;
+  loadMoreConversations?: (
+    cursor: string,
+  ) => Page<Conversation> | Promise<Page<Conversation>>;
+  loadEarlierMessages?: (
+    conversationId: string,
+    cursor: string,
+  ) => Page<ChatMessage> | Promise<Page<ChatMessage>>;
+  upload?: UploadHandler;
 }
 export type UploadHandler = (
   file: File,
@@ -117,7 +129,10 @@ export type UploadHandler = (
   progress: (percent: number) => void,
 ) => Promise<Pick<Attachment, "id" | "url">>;
 export interface ChatConfig {
-  /** Defaults to a local extractive topic. Set false to disable or supply a backend summarizer. */
+  data?: ChatData;
+  actions?: ChatActions;
+  /** Opt-in local optimistic messages for demos. Host data is authoritative by default. */
+  optimistic?: boolean;
   conversationTitle?:
     | false
     | ((context: {
@@ -125,19 +140,9 @@ export interface ChatConfig {
         firstMessage: ChatMessage;
         signal: AbortSignal;
       }) => string | Promise<string>);
-  transport: ChatTransport;
-  history: HistoryProvider;
-  upload?: UploadHandler;
   maxFileSize?: number;
   allowedMimeTypes?: string[];
 }
-export type BackendConnectionConfig = BackendConfig & {
-  transport?:
-    | { type: "http" | "sse" }
-    | ({
-        type: "websocket";
-      } & import("../transport/WebSocketTransport").WebSocketOptions);
-};
 export interface ChatColors {
   background: string;
   surface: string;
@@ -169,14 +174,13 @@ export interface BrandingConfig {
   sidebarText?: string;
   showFooter?: boolean;
 }
-export interface WidgetOptions {
+export interface WidgetOptions extends ChatConfig {
   appearance?: AppearanceConfig;
   branding?: BrandingConfig;
   language?: LanguageCode;
   translations?: TranslationOverrides;
-  backend?: BackendConnectionConfig;
   filePreview?: FilePreviewOptions;
-  engine: import("../core/ChatEngine").ChatEngine;
+  engine?: import("../core/ChatEngine").ChatEngine;
   shadow?: boolean;
   theme?: "light" | "dark";
   title?: string;
@@ -190,7 +194,7 @@ export interface WidgetOptions {
 
 export interface FilePreviewOptions {
   maxBytes?: number;
-  /** Host callback for authenticated downloads. No chat token is forwarded automatically. */
+  /** Host supplies file bytes; SDK never fetches attachment URLs. */
   loadFile?: (attachment: Attachment, signal: AbortSignal) => Promise<Blob>;
   /** Return true if the custom renderer handled this format; false uses built-in viewers. */
   render?: (context: {

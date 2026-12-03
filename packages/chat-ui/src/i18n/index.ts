@@ -171,7 +171,7 @@ export const languageDirection = (language: LanguageCode): "rtl" | "ltr" =>
 export function translateError(message: string, t: Translate): string {
   if (message === catalogs.en.clipboardDenied) return t("clipboardDenied");
   const known: Record<string, TranslationKey> = {
-    "Upload endpoint or callback is required": "uploadRequired",
+    "A host upload callback is required": "uploadRequired",
     "Upload failed": "uploadFailed",
     "History failed": "historyFailed",
     "Unknown error": "unknownError",

@@ -66,7 +66,7 @@
   "sidebarFooter": "Chat UI SDK · واجهة متصفح أصلية",
   "uploadTooLarge": "يتجاوز الملف {name} حد الرفع البالغ {size} بايت",
   "unsupportedType": "نوع ملف غير مدعوم: {type}",
-  "uploadRequired": "اضبط عنوان الرفع أو دالة الرفع",
+  "uploadRequired": "وفّر دالة رفع من التطبيق المضيف",
   "uploadFailed": "فشل الرفع",
   "historyFailed": "تعذّر تحميل السجل",
   "unknownError": "خطأ غير معروف",

@@ -66,7 +66,7 @@
   "sidebarFooter": "Chat UI SDK · chạy trên trình duyệt",
   "uploadTooLarge": "Tệp {name} vượt giới hạn tải lên {size} byte",
   "unsupportedType": "Loại tệp không được hỗ trợ: {type}",
-  "uploadRequired": "Hãy cấu hình endpoint hoặc callback tải lên",
+  "uploadRequired": "Hãy cung cấp callback tải lên từ ứng dụng chủ",
   "uploadFailed": "Tải lên thất bại",
   "historyFailed": "Không thể tải lịch sử",
   "unknownError": "Lỗi không xác định",

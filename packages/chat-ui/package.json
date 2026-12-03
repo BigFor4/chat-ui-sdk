@@ -1,7 +1,7 @@
 {
-  "name": "@your-scope/chat-ui",
-  "version": "0.2.0",
-  "description": "Framework-independent chat engine and browser-native chat widget",
+  "name": "@sdk/chat-ui",
+  "version": "0.3.0",
+  "description": "Data-driven chat UI with host-owned state and callbacks; no service credentials or connections",
   "type": "module",
   "license": "Apache-2.0",
   "files": [

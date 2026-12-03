@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { build } from "esbuild";
 import { chromium } from "@playwright/test";
-const tarball = resolve("artifacts/your-scope-chat-ui-0.2.0.tgz");
+const tarball = resolve("artifacts/sdk-chat-ui-0.3.0.tgz");
 const browser = await chromium.launch({
   executablePath: "/usr/bin/google-chrome",
   args: ["--no-sandbox"],
@@ -38,7 +38,7 @@ try {
         [
           "--input-type=module",
           "-e",
-          "await import('@your-scope/chat-ui');await import('@your-scope/chat-ui/core');await import('@your-scope/chat-ui/react');console.log('SSR ESM OK')",
+          "await import('@sdk/chat-ui');await import('@sdk/chat-ui/core');await import('@sdk/chat-ui/react');console.log('SSR ESM OK')",
         ],
         { cwd: dir, encoding: "utf8" },
       ).trim();
@@ -46,13 +46,13 @@ try {
         process.execPath,
         [
           "-e",
-          "require('@your-scope/chat-ui');require('@your-scope/chat-ui/core');require('@your-scope/chat-ui/react')",
+          "require('@sdk/chat-ui');require('@sdk/chat-ui/core');require('@sdk/chat-ui/react')",
         ],
         { cwd: dir },
       );
       const modern = Number(version.split(".")[0]) >= 18;
-      const code = `import React from 'react';import * as Renderer from '${modern ? "react-dom/client" : "react-dom"}';import {ChatWidget} from '@your-scope/chat-ui/react';import {ChatEngine,CustomTransport} from '@your-scope/chat-ui/core';
- const engine=new ChatEngine({transport:new CustomTransport(async(p,s,emit)=>{emit({type:'message.delta',conversationId:p.conversationId,messageId:p.assistantMessageId,delta:'React ${version} works'});}),history:{list:async()=>({items:[]}),load:async()=>({items:[]}),create:async title=>({id:'c',title,updatedAt:new Date().toISOString()}),rename:async()=>{},delete:async()=>{}}});
+      const code = `import React from 'react';import * as Renderer from '${modern ? "react-dom/client" : "react-dom"}';import {ChatWidget} from '@sdk/chat-ui/react';import {ChatEngine} from '@sdk/chat-ui/core';
+ const engine=new ChatEngine({optimistic:true,actions:{send:async(p,{emit})=>{emit({type:'message.delta',conversationId:p.conversationId,messageId:p.assistantMessageId,delta:'React ${version} works'});},createConversation:title=>({id:'c',title,updatedAt:new Date().toISOString()})}});
  await engine.initialize();const host=document.querySelector('#root');const element=React.createElement(ChatWidget,{engine});${modern ? "const root=Renderer.createRoot(host);root.render(element);window.cleanup=()=>root.unmount();" : "Renderer.render(element,host);window.cleanup=()=>Renderer.unmountComponentAtNode(host);"}window.engine=engine;`;
       writeFileSync(join(dir, "entry.js"), code);
       await build({

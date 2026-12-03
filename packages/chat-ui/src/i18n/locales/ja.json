@@ -66,7 +66,7 @@
   "sidebarFooter": "Chat UI SDK · ブラウザー標準",
   "uploadTooLarge": "ファイル {name} はアップロード上限 {size} バイトを超えています",
   "unsupportedType": "未対応のファイル形式：{type}",
-  "uploadRequired": "アップロード先またはコールバックを設定してください",
+  "uploadRequired": "ホストアプリのアップロードコールバックを指定してください",
   "uploadFailed": "アップロード失敗",
   "historyFailed": "履歴を読み込めません",
   "unknownError": "不明なエラー",

@@ -1,25 +1,24 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { makeEngine } from "../../../shared/config";
-export default function ChatClient() {
-  const host = useRef<HTMLDivElement>(null);
+import type { WidgetOptions, WidgetHandle } from "@sdk/chat-ui";
+export default function ChatClient(options: Omit<WidgetOptions, "engine">) {
+  const host = useRef<HTMLDivElement>(null),
+    handle = useRef<WidgetHandle>(),
+    latest = useRef(options);
+  latest.current = options;
   useEffect(() => {
     let cancelled = false;
-    let cleanup: (() => void) | undefined;
-    void import("@your-scope/chat-ui").then(({ mountChatWidget }) => {
-      if (cancelled || !host.current) return;
-      const engine = makeEngine(window.location.origin, async () => "");
-      const widget = mountChatWidget(host.current, { engine });
-      void engine.initialize();
-      cleanup = () => {
-        widget.destroy();
-        engine.dispose();
-      };
+    void import("@sdk/chat-ui").then(({ mountChatWidget }) => {
+      if (!cancelled && host.current)
+        handle.current = mountChatWidget(host.current, latest.current);
     });
     return () => {
       cancelled = true;
-      cleanup?.();
+      handle.current?.destroy();
     };
   }, []);
+  useEffect(() => {
+    void handle.current?.updateOptions(options);
+  }, [options]);
   return <div ref={host} style={{ height: "90vh" }} />;
 }

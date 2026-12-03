@@ -66,7 +66,7 @@
   "sidebarFooter": "Chat UI SDK · na burauza",
   "uploadTooLarge": "Fayil {name} ya wuce iyakar lodawa ta bait {size}",
   "unsupportedType": "Ba a goyi bayan nau’in fayil ba: {type}",
-  "uploadRequired": "Saita adireshi ko aikin lodawa",
+  "uploadRequired": "Samar da aikin lodawa na manhaja",
   "uploadFailed": "Lodawa ta gaza",
   "historyFailed": "Ba a iya loda tarihi ba",
   "unknownError": "Kuskuren da ba a sani ba",

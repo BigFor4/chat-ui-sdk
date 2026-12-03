@@ -20,13 +20,13 @@ try {
       "--ignore-scripts",
       "--no-audit",
       "--no-fund",
-      resolve("artifacts/your-scope-chat-ui-0.2.0.tgz"),
+      resolve("artifacts/sdk-chat-ui-0.3.0.tgz"),
       "vue@3.5.13",
     ],
     { cwd: dir, stdio: "pipe" },
   );
-  const code = `import {createApp,h,onMounted,onBeforeUnmount,ref} from 'vue';import {registerChatWidget,ChatEngine,CustomTransport} from '@your-scope/chat-ui';
- const engine=new ChatEngine({transport:new CustomTransport(async(p,s,emit)=>emit({type:'message.delta',conversationId:p.conversationId,messageId:p.assistantMessageId,delta:'Vue 3 native widget works'})),history:{list:async()=>({items:[]}),load:async()=>({items:[]}),create:async title=>({id:'c',title,updatedAt:new Date().toISOString()}),rename:async()=>{},delete:async()=>{}}});
+  const code = `import {createApp,h,onMounted,onBeforeUnmount,ref} from 'vue';import {registerChatWidget,ChatEngine} from '@sdk/chat-ui';
+ const engine=new ChatEngine({optimistic:true,actions:{send:async(p,{emit})=>{emit({type:'message.delta',conversationId:p.conversationId,messageId:p.assistantMessageId,delta:'Vue 3 native widget works'});},createConversation:title=>({id:'c',title,updatedAt:new Date().toISOString()})}});
  const app=createApp({setup(){const host=ref();onMounted(async()=>{registerChatWidget();const el=document.createElement('chat-widget');el.style.cssText='display:block;height:100%';el.options={engine};host.value.append(el);await engine.initialize();});onBeforeUnmount(()=>engine.dispose());return ()=>h('div',{ref:host,style:{height:'90vh'}});}});app.mount('#root');window.cleanup=()=>app.unmount();`;
   writeFileSync(join(dir, "entry.js"), code);
   await build({

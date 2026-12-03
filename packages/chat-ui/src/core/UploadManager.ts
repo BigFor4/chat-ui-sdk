@@ -1,6 +1,7 @@
 import type { Attachment, UploadHandler } from "../types";
 import { id, errorText } from "./EventEmitter";
 export class UploadManager {
+  private prepared = new Set<Attachment>();
   private controllers = new Map<Attachment, AbortController>();
   constructor(
     private handler: UploadHandler | undefined,
@@ -36,7 +37,7 @@ export class UploadManager {
       )
     )
       throw new Error(`Unsupported file type: ${file.type || file.name}`);
-    return {
+    const attachment: Attachment = {
       id: id(),
       name: file.name,
       size: file.size,
@@ -48,11 +49,13 @@ export class UploadManager {
         ? { previewUrl: URL.createObjectURL(file) }
         : {}),
     };
+    this.prepared.add(attachment);
+    return attachment;
   }
   async upload(attachment: Attachment, changed: () => void): Promise<void> {
     if (attachment.status === "uploaded") return;
     if (!this.handler || !attachment.file)
-      throw new Error("Upload endpoint or callback is required");
+      throw new Error("A host upload callback is required");
     const controller = new AbortController();
     this.controllers.set(attachment, controller);
     attachment.status = "uploading";
@@ -85,8 +88,12 @@ export class UploadManager {
     this.controllers.get(attachment)?.abort();
     this.controllers.delete(attachment);
   }
+  dispose(): void {
+    for (const attachment of [...this.prepared]) this.release(attachment);
+  }
   release(attachment: Attachment): void {
     this.cancel(attachment);
-    if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
+    if (this.prepared.delete(attachment) && attachment.previewUrl)
+      URL.revokeObjectURL(attachment.previewUrl);
   }
 }

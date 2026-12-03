@@ -1,6 +1,6 @@
 import { createTranslator, type Translate } from "../../i18n";
 import type { Attachment, FilePreviewOptions } from "../../types";
-import { element, button, safeUrl } from "../dom";
+import { element, button } from "../dom";
 import { previewKind, formatBytes } from "./fileTypes";
 import { errorText } from "../../core/EventEmitter";
 /** One viewer per mounted widget. Closing cancels reads and revokes temporary URLs. */
@@ -113,40 +113,10 @@ export class AttachmentViewer {
         throw new Error(t("previewLimit", { size: formatBytes(max) }));
       let blob: Blob;
       if (attachment.file) blob = attachment.file;
+      else if (attachment.blob) blob = attachment.blob;
       else if (this.options.loadFile)
         blob = await this.options.loadFile(attachment, signal);
-      else {
-        const url = safeUrl(attachment.url);
-        if (!url) throw new Error(t("fileUnavailable"));
-        const response = await fetch(url, {
-          signal,
-          redirect: "error",
-          credentials: "same-origin",
-        });
-        if (!response.ok)
-          throw new Error(`Unable to load file (HTTP ${response.status})`);
-        const length = Number(response.headers.get("content-length"));
-        if (length > max) throw new Error(t("fileTooLarge"));
-        if (!response.body) throw new Error(t("emptyFile"));
-        const reader = response.body.getReader();
-        const chunks: Uint8Array[] = [];
-        let size = 0;
-        try {
-          while (true) {
-            const part = await reader.read();
-            if (part.done) break;
-            size += part.value.length;
-            if (size > max) throw new Error(t("fileTooLarge"));
-            chunks.push(part.value);
-          }
-        } finally {
-          await reader.cancel().catch(() => {});
-          reader.releaseLock();
-        }
-        blob = new Blob(chunks, {
-          type: response.headers.get("content-type") ?? attachment.type,
-        });
-      }
+      else throw new Error(t("fileUnavailable"));
       if (signal.aborted) return;
       if (blob.size > max) throw new Error(t("fileTooLarge"));
       const url = urlFor(blob);

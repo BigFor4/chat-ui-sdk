@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   ChatEngine,
-  CustomTransport,
   HistoryManager,
   MessageManager,
   UploadManager,
@@ -132,94 +131,98 @@ describe("ClipboardManager", () => {
     ).toEqual(files);
   });
 });
-describe("ChatEngine", () => {
-  it("keeps drafts on switch, streams and stores history", async () => {
-    const engine = createMockEngine();
-    await engine.initialize();
-    const first = engine.activeId;
-    engine.draft.text = "retained";
-    await engine.create();
-    const second = engine.activeId;
-    expect(engine.draft.text).toBe("");
-    await engine.select(first);
-    expect(engine.draft.text).toBe("retained");
-    await engine.send();
-    expect(engine.messages.list(first).map((m) => m.status)).toEqual([
+describe("ChatEngine callbacks", () => {
+  it("keeps drafts and streamed history when switching conversations", async () => {
+    const e = createMockEngine();
+    await e.initialize();
+    const first = e.activeId;
+    e.draft.text = "retained";
+    await e.create();
+    const second = e.activeId;
+    expect(e.draft.text).toBe("");
+    await e.select(first);
+    expect(e.draft.text).toBe("retained");
+    await e.send();
+    expect(e.messages.list(first).map((m) => m.status)).toEqual([
       "completed",
       "completed",
     ]);
-    await engine.select(second);
-    await engine.select(first);
-    expect(engine.messages.list(first)[1].content).toContain(
-      "Message received",
-    );
-    engine.dispose();
+    await e.select(second);
+    await e.select(first);
+    expect(e.messages.list(first)[1].content).toContain("Message received");
+    e.dispose();
   });
-  it("stops and ignores late tokens", async () => {
-    const engine = createMockEngine();
-    await engine.initialize();
-    engine.draft.text = "hello";
-    const pending = engine.send();
+  it("stops and ignores delayed host events", async () => {
+    const e = createMockEngine();
+    await e.initialize();
+    e.draft.text = "hello";
+    const pending = e.send();
     await new Promise((r) => setTimeout(r, 65));
-    engine.stop();
+    e.stop();
     await pending;
-    const assistant = engine.messages.list(engine.activeId)[1];
-    expect(assistant.status).toBe("cancelled");
-    expect(engine.busy).toBe(false);
-    engine.dispose();
+    expect(e.messages.list(e.activeId)[1].status).toBe("cancelled");
+    expect(e.busy).toBe(false);
+    e.dispose();
   });
-  it("surfaces transport errors and retries without duplicating user message", async () => {
+  it("reports callback errors and retries without duplicating user messages", async () => {
     let fail = true;
-    const engine = createMockEngine();
-    const transport = new CustomTransport(async (p, _signal, emit) => {
-      if (fail) throw new Error("offline");
-      emit({
-        type: "message.delta",
-        conversationId: p.conversationId,
-        messageId: p.assistantMessageId,
-        delta: "recovered",
-      });
+    const base = createMockEngine();
+    const e = new ChatEngine({
+      ...base.config,
+      actions: {
+        ...base.config.actions,
+        send: async (p, { emit }) => {
+          if (fail) throw new Error("offline");
+          emit({
+            type: "message.delta",
+            conversationId: p.conversationId,
+            messageId: p.assistantMessageId,
+            delta: "recovered",
+          });
+        },
+      },
     });
-    const test = new ChatEngine({ ...engine.config, transport });
-    await test.initialize();
-    test.draft.text = "retry";
-    await test.send();
-    expect(test.messages.list(test.activeId)[1].status).toBe("failed");
+    await e.initialize();
+    e.draft.text = "retry";
+    await e.send();
+    expect(e.messages.list(e.activeId)[1].status).toBe("failed");
     fail = false;
-    await test.retry(test.messages.list(test.activeId)[1].id);
-    expect(test.messages.list(test.activeId)).toHaveLength(2);
-    expect(test.messages.list(test.activeId)[1]).toMatchObject({
+    await e.retry(e.messages.list(e.activeId)[1].id);
+    expect(e.messages.list(e.activeId)).toHaveLength(2);
+    expect(e.messages.list(e.activeId)[1]).toMatchObject({
       content: "recovered",
       status: "completed",
     });
-    test.dispose();
-    engine.dispose();
+    e.dispose();
+    base.dispose();
   });
-});
-it("preserves edits and new attachments made while an upload is pending", async () => {
-  let finish: ((value: { id: string }) => void) | undefined;
-  const base = createMockEngine();
-  const transport = new CustomTransport(async () => {});
-  const engine = new ChatEngine({
-    ...base.config,
-    transport,
-    upload: () =>
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
+  it("preserves edits made during an upload callback", async () => {
+    let finish!: (value: { id: string }) => void;
+    const base = createMockEngine();
+    const e = new ChatEngine({
+      ...base.config,
+      actions: {
+        ...base.config.actions,
+        send: async () => {},
+        upload: () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      },
+    });
+    await e.initialize();
+    e.draft.text = "original";
+    await e.addFiles([new File(["one"], "one.txt", { type: "text/plain" })]);
+    const pending = e.send();
+    await Promise.resolve();
+    e.draft.text = "next draft";
+    await e.addFiles([new File(["two"], "two.txt", { type: "text/plain" })]);
+    finish({ id: "uploaded" });
+    await pending;
+    expect(e.messages.list(e.activeId)[0].content).toBe("original");
+    expect(e.draft.text).toBe("next draft");
+    expect(e.draft.attachments.map((a) => a.name)).toEqual(["two.txt"]);
+    e.dispose();
+    base.dispose();
   });
-  await engine.initialize();
-  engine.draft.text = "original";
-  await engine.addFiles([new File(["one"], "one.txt", { type: "text/plain" })]);
-  const pending = engine.send();
-  await Promise.resolve();
-  engine.draft.text = "next draft";
-  await engine.addFiles([new File(["two"], "two.txt", { type: "text/plain" })]);
-  finish!({ id: "uploaded-one" });
-  await pending;
-  expect(engine.messages.list(engine.activeId)[0].content).toBe("original");
-  expect(engine.draft.text).toBe("next draft");
-  expect(engine.draft.attachments.map((a) => a.name)).toEqual(["two.txt"]);
-  engine.dispose();
-  base.dispose();
 });

@@ -1,7 +1,8 @@
-import type { BackendConnectionConfig, ChatTransport } from "../types";
-import { createBackendConfig } from "../transport/createBackendConfig";
 import type {
+  Attachment,
+  ChatActions,
   ChatConfig,
+  ChatData,
   ChatEvent,
   ChatMessage,
   SendMessagePayload,
@@ -11,137 +12,71 @@ import { MessageManager } from "./MessageManager";
 import { HistoryManager } from "./HistoryManager";
 import { UploadManager } from "./UploadManager";
 import { summarizeConversationTitle } from "./conversationTitle";
+import { assertDataOnly } from "./dataOnly";
+
+/** Network-free UI state. The host owns data, persistence and every service call. */
 export class ChatEngine {
-  private titleControllers = new Map<string, AbortController>();
   readonly messages = new MessageManager();
   readonly history: HistoryManager;
   readonly uploads: UploadManager;
   readonly changes = new EventEmitter<void>();
   readonly events = new EventEmitter<ChatEvent>();
+  readonly config: ChatConfig;
   activeId = "";
   error?: string;
   loading = false;
   messageCursor?: string;
-  connectionStatus: "connecting" | "connected" | "disconnected" =
-    "disconnected";
   private runs = new Map<
     string,
     { controller: AbortController; payload: SendMessagePayload }
   >();
+  private titleControllers = new Map<string, AbortController>();
+  private cancelled = new Set<string>();
   private loadVersion = 0;
-  private unsubscribe: () => void;
+  private version = 0;
   private disposed = false;
-  private configVersion = 0;
-  private started = false;
-  readonly config: ChatConfig;
-  constructor(config: ChatConfig) {
-    this.config = { ...config };
-    this.history = new HistoryManager(config.history);
+  constructor(config: ChatConfig = {}) {
+    assertDataOnly(config);
+    this.config = {
+      optimistic: config.optimistic,
+      conversationTitle: config.conversationTitle,
+      maxFileSize: config.maxFileSize,
+      allowedMimeTypes: config.allowedMimeTypes,
+      actions: { ...config.actions },
+      data: { ...config.data },
+    };
+    this.history = new HistoryManager({
+      list: async (cursor) =>
+        cursor && this.config.actions?.loadMoreConversations
+          ? this.config.actions.loadMoreConversations(cursor)
+          : { items: [...this.history.items], cursor: this.history.cursor },
+      load: async (cid, cursor) =>
+        cursor && this.config.actions?.loadEarlierMessages
+          ? this.config.actions.loadEarlierMessages(cid, cursor)
+          : { items: this.messages.list(cid), cursor: this.messageCursor },
+      create: async (title) => {
+        if (!this.config.actions?.createConversation)
+          throw new Error("Conversation creation is handled by the host");
+        return this.config.actions.createConversation(title);
+      },
+      rename: async (cid, title) => {
+        if (this.config.actions?.renameConversation)
+          await this.config.actions.renameConversation(cid, title);
+        else throw new Error("Conversation renaming is handled by the host");
+      },
+      delete: async (cid) => {
+        if (this.config.actions?.deleteConversation)
+          await this.config.actions.deleteConversation(cid);
+        else throw new Error("Conversation deletion is handled by the host");
+      },
+    });
+    this.history.controlled = !config.optimistic;
     this.uploads = new UploadManager(
-      config.upload,
+      config.actions?.upload,
       config.maxFileSize,
       config.allowedMimeTypes,
     );
-    this.unsubscribe = this.bindTransport(config.transport);
-  }
-  private bindTransport(transport: ChatTransport): () => void {
-    return transport.subscribe((event) => {
-      if (this.disposed || transport !== this.config.transport) return;
-      if ("messageId" in event) {
-        const run = this.runs.get(event.conversationId);
-        if (
-          !run ||
-          run.payload.assistantMessageId !== event.messageId ||
-          run.controller.signal.aborted
-        )
-          return;
-      }
-      if (
-        event.type === "message.created" &&
-        !this.runs.has(event.message.conversationId)
-      )
-        return;
-      if (event.type === "connection.status")
-        this.connectionStatus = event.status;
-      if (event.type === "conversation.updated")
-        this.history.items = [
-          event.conversation,
-          ...this.history.items.filter((c) => c.id !== event.conversation.id),
-        ];
-      this.messages.apply(event);
-      this.events.emit(event);
-      this.notify();
-    });
-  }
-  /** Replaces connection dependencies in place; drafts remain owned by this engine. */
-  async updateConfig(patch: Partial<ChatConfig>): Promise<void> {
-    if (this.disposed) throw new Error("ChatEngine is disposed");
-    const reloadHistory =
-      patch.history !== undefined && (!!this.activeId || this.started);
-    const version = ++this.configVersion;
-    const replacingTransport =
-      patch.transport !== undefined &&
-      patch.transport !== this.config.transport;
-    const replacingHistory =
-      patch.history !== undefined && patch.history !== this.config.history;
-    if (replacingTransport || replacingHistory) {
-      for (const cid of [...this.runs.keys()]) this.stop(cid);
-      this.titleControllers.forEach((controller) => controller.abort());
-      this.titleControllers.clear();
-      this.loadVersion++;
-      this.loading = false;
-    }
-    if (replacingTransport) {
-      this.unsubscribe();
-      this.config.transport.disconnect();
-    }
-    Object.assign(this.config, patch);
-    if (replacingHistory) this.history.setProvider(this.config.history);
-    if (patch.upload !== undefined)
-      for (const conversation of this.history.items)
-        for (const attachment of this.history.draft(conversation.id)
-          .attachments) {
-          if (attachment.file && attachment.status === "uploaded") {
-            attachment.status = "pending";
-            attachment.progress = 0;
-          }
-        }
-    this.uploads.configure(
-      this.config.upload,
-      this.config.maxFileSize,
-      this.config.allowedMimeTypes,
-    );
-    if (replacingTransport) {
-      this.unsubscribe = this.bindTransport(this.config.transport);
-      this.connectionStatus = "connecting";
-    }
-    this.error = undefined;
-    this.notify();
-    try {
-      if (replacingTransport) await this.config.transport.connect();
-      if (version !== this.configVersion || this.disposed) return;
-      if (replacingTransport) this.connectionStatus = "connected";
-      if (replacingHistory && reloadHistory) {
-        const active = this.activeId;
-        await this.history.list();
-        if (version !== this.configVersion || this.disposed) return;
-        if (this.history.items.some((item) => item.id === active))
-          await this.select(active);
-        else if (this.history.items[0])
-          await this.select(this.history.items[0].id);
-        else await this.create();
-      }
-    } catch (error) {
-      if (version !== this.configVersion || this.disposed) return;
-      this.error = errorText(error);
-      throw error;
-    } finally {
-      if (version === this.configVersion) this.notify();
-    }
-  }
-  /** Applies API/auth/endpoints/HTTP/SSE/WebSocket bridge URLs without reloading the page. */
-  async updateBackend(config: BackendConnectionConfig): Promise<void> {
-    await this.updateConfig(createBackendConfig(config));
+    this.updateData(config.data ?? {});
   }
   notify = (): void => {
     if (!this.disposed) this.changes.emit();
@@ -150,121 +85,184 @@ export class ChatEngine {
     return this.history.draft(this.activeId);
   }
   get busy(): boolean {
-    return this.runs.has(this.activeId);
+    return (
+      this.runs.has(this.activeId) ||
+      !!this.config.data?.generating ||
+      this.messages
+        .list(this.activeId)
+        .some(
+          (m) =>
+            m.role === "assistant" &&
+            ["pending", "streaming"].includes(m.status),
+        )
+    );
   }
   async initialize(): Promise<void> {
-    const version = this.configVersion;
-    this.started = true;
-    try {
-      await this.config.transport.connect();
-      if (this.disposed || version !== this.configVersion) return;
-      this.connectionStatus = "connected";
-      await this.history.list();
-      if (this.disposed || version !== this.configVersion) return;
-      if (this.history.items[0]) await this.select(this.history.items[0].id);
-      else await this.create();
-    } catch (e) {
-      this.error = errorText(e);
+    if (!this.activeId && this.history.items[0])
+      this.activeId = this.history.items[0].id;
+    if (
+      !this.activeId &&
+      this.config.optimistic &&
+      this.config.actions?.createConversation
+    )
+      await this.create();
+    this.notify();
+  }
+  /** Apply the host's current view data, including successive streaming snapshots. */
+  updateData(patch: ChatData): void {
+    if (this.disposed) return;
+    assertDataOnly(patch);
+    this.config.data = { ...this.config.data, ...patch };
+    if (patch.conversations !== undefined) {
+      this.history.items = patch.conversations.map((c) => ({ ...c }));
+      if (
+        this.activeId &&
+        !this.history.items.some((c) => c.id === this.activeId) &&
+        patch.activeConversationId === undefined
+      )
+        this.activeId = this.history.items[0]?.id ?? "";
     }
+    if (patch.activeConversationId !== undefined) {
+      this.loadVersion++;
+      this.activeId = patch.activeConversationId;
+    }
+    if (!this.activeId)
+      this.activeId =
+        patch.messages?.[0]?.conversationId ?? this.history.items[0]?.id ?? "";
+    if (patch.messages !== undefined) {
+      const grouped = new Map<string, ChatMessage[]>();
+      for (const m of patch.messages) {
+        const list = grouped.get(m.conversationId) ?? [];
+        list.push({ ...m, attachments: [...m.attachments] });
+        grouped.set(m.conversationId, list);
+      }
+      if (this.activeId && !grouped.has(this.activeId))
+        this.messages.set(this.activeId, []);
+      for (const [cid, list] of grouped) this.messages.set(cid, list);
+    }
+    if ("loading" in patch) this.loading = !!patch.loading;
+    if ("error" in patch) this.error = patch.error;
+    if ("messageCursor" in patch) this.messageCursor = patch.messageCursor;
+    if ("historyCursor" in patch) this.history.cursor = patch.historyCursor;
+    this.notify();
+  }
+  async updateConfig(patch: Partial<ChatConfig>): Promise<void> {
+    assertDataOnly(patch);
+    if (this.disposed) throw new Error("ChatEngine is disposed");
+    if (patch.actions && patch.actions !== this.config.actions) {
+      for (const cid of [...this.runs.keys()]) this.stop(cid);
+      this.version++;
+      this.loadVersion++;
+      this.titleControllers.forEach((c) => c.abort());
+      this.titleControllers.clear();
+    }
+    const { data, ...rest } = patch;
+    Object.assign(this.config, rest);
+    this.history.controlled = !this.config.optimistic;
+    this.uploads.configure(
+      this.config.actions?.upload,
+      this.config.maxFileSize,
+      this.config.allowedMimeTypes,
+    );
+    if (data) this.updateData(data);
+    this.notify();
+  }
+  /** Receive data events from host callbacks. No socket or subscription is opened by the SDK. */
+  receive(event: ChatEvent): void {
+    if (this.disposed) return;
+    if ("messageId" in event && this.cancelled.has(event.messageId)) return;
+    if (event.type === "conversation.updated")
+      this.history.items = [
+        event.conversation,
+        ...this.history.items.filter((c) => c.id !== event.conversation.id),
+      ];
+    this.messages.apply(event);
+    this.events.emit(event);
     this.notify();
   }
   async create(): Promise<void> {
-    const version = this.configVersion;
+    const version = this.version;
     const item = await this.history.create();
-    if (this.disposed || version !== this.configVersion) return;
-    await this.select(item.id);
+    if (this.disposed || version !== this.version) return;
+    if (this.config.optimistic) await this.select(item.id);
+    else this.notify();
   }
-  async select(conversationId: string): Promise<void> {
-    this.activeId = conversationId;
-    this.error = undefined;
+  async select(cid: string): Promise<void> {
     const version = ++this.loadVersion;
-    this.loading = true;
-    this.notify();
+    this.error = undefined;
     try {
-      const page = await this.config.history.load(conversationId);
-      if (version !== this.loadVersion) return;
-      if (!this.runs.has(conversationId))
-        this.messages.set(conversationId, page.items);
-      this.messageCursor = page.cursor;
+      await this.config.actions?.selectConversation?.(cid);
+      if (this.disposed || version !== this.loadVersion) return;
+      if (this.config.optimistic || !this.config.actions?.selectConversation)
+        this.activeId = cid;
     } catch (e) {
       if (version === this.loadVersion) this.error = errorText(e);
-    } finally {
-      if (version === this.loadVersion) this.loading = false;
-      this.notify();
     }
+    this.notify();
   }
   async moreMessages(): Promise<void> {
-    if (!this.messageCursor) return;
+    if (!this.messageCursor || !this.config.actions?.loadEarlierMessages)
+      return;
     const cid = this.activeId,
       version = this.loadVersion;
-    const page = await this.config.history.load(cid, this.messageCursor);
-    if (version !== this.loadVersion) return;
+    const page = await this.config.actions.loadEarlierMessages(
+      cid,
+      this.messageCursor,
+    );
+    if (this.disposed || version !== this.loadVersion) return;
     this.messages.set(cid, [...page.items, ...this.messages.list(cid)]);
     this.messageCursor = page.cursor;
     this.notify();
   }
-  async delete(conversationId: string): Promise<void> {
-    const version = this.configVersion;
-    this.titleControllers.get(conversationId)?.abort();
-    this.stop(conversationId);
-    const draft = this.history.draft(conversationId);
-    draft.attachments.forEach((a) => this.uploads.release(a));
-    this.messages
-      .list(conversationId)
-      .forEach((m) => m.attachments.forEach((a) => this.uploads.release(a)));
-    await this.history.delete(conversationId);
-    if (this.disposed || version !== this.configVersion) return;
-    this.messages.removeConversation(conversationId);
-    if (this.activeId === conversationId) {
-      if (this.history.items[0]) await this.select(this.history.items[0].id);
-      else await this.create();
-    }
-    this.notify();
-  }
-  async addFiles(files: File[]): Promise<void> {
-    const cid = this.activeId;
-    const draft = this.history.draft(cid);
-    for (const file of files) {
-      try {
-        const attachment = this.uploads.prepare(file);
-        draft.attachments.push(attachment);
-      } catch (e) {
-        this.error = errorText(e);
+  async delete(cid: string): Promise<void> {
+    const version = this.version;
+    this.stop(cid);
+    this.titleControllers.get(cid)?.abort();
+    await this.history.delete(cid);
+    if (this.disposed || version !== this.version) return;
+    if (this.config.optimistic) {
+      this.history
+        .draft(cid)
+        .attachments.forEach((a) => this.uploads.release(a));
+      this.messages
+        .list(cid)
+        .forEach((m) => m.attachments.forEach((a) => this.uploads.release(a)));
+      this.messages.removeConversation(cid);
+      if (this.activeId === cid) {
+        this.activeId = this.history.items[0]?.id ?? "";
+        if (!this.activeId && this.config.actions?.createConversation)
+          await this.create();
       }
     }
     this.notify();
   }
-  removeAttachment(attachmentId: string): void {
-    const attachment = this.draft.attachments.find(
-      (a) => a.id === attachmentId,
-    );
-    if (attachment) this.uploads.release(attachment);
-    this.draft.attachments = this.draft.attachments.filter(
-      (a) => a.id !== attachmentId,
-    );
+  async addFiles(files: File[]): Promise<void> {
+    for (const file of files)
+      try {
+        this.draft.attachments.push(this.uploads.prepare(file));
+      } catch (e) {
+        this.error = errorText(e);
+      }
     this.notify();
   }
-  async uploadAttachment(attachmentId: string): Promise<void> {
-    const attachment = this.draft.attachments.find(
-      (a) => a.id === attachmentId,
-    );
-    if (!attachment) return;
-    await this.uploads.upload(attachment, this.notify);
-    this.events.emit({
-      type:
-        attachment.status === "uploaded"
-          ? "attachment.uploaded"
-          : "attachment.failed",
-      attachment,
-    });
+  removeAttachment(aid: string): void {
+    const attachment = this.draft.attachments.find((a) => a.id === aid);
+    if (attachment) this.uploads.release(attachment);
+    this.draft.attachments = this.draft.attachments.filter((a) => a.id !== aid);
+    this.notify();
+  }
+  async uploadAttachment(aid: string): Promise<void> {
+    const a = this.draft.attachments.find((a) => a.id === aid);
+    if (a) await this.uploadAttachmentFor(a);
   }
   async send(): Promise<void> {
-    const cid = this.activeId;
-    if (!cid || this.runs.has(cid)) return;
-    const draft = this.history.draft(cid);
+    const cid = this.activeId,
+      send = this.config.actions?.send;
+    if (!cid || this.busy || !send) return;
+    const draft = this.draft;
     if (!draft.text.trim() && !draft.attachments.length) return;
     this.error = undefined;
-    const selectedAttachments = [...draft.attachments];
+    const selected = [...draft.attachments];
     const payload: SendMessagePayload = {
       requestId: id(),
       conversationId: cid,
@@ -277,71 +275,179 @@ export class ChatEngine {
     this.runs.set(cid, { controller, payload });
     this.notify();
     try {
-      for (const attachment of selectedAttachments) {
-        if (controller.signal.aborted) return;
-        await this.uploadAttachmentFor(attachment);
-        if (attachment.status !== "uploaded")
-          throw new Error(attachment.error || "Upload failed");
-      }
+      if (this.config.actions?.upload)
+        for (const a of selected) {
+          if (controller.signal.aborted) return;
+          await this.uploadAttachmentFor(a);
+          if (a.status !== "uploaded")
+            throw new Error(a.error || "Upload failed");
+        }
       if (controller.signal.aborted) return;
-      payload.attachments = selectedAttachments.map(
-        ({ id, name, size, type, url, status, progress }) => ({
-          id,
-          name,
-          size,
-          type,
-          url,
-          status,
-          progress,
-        }),
-      );
-      const now = new Date().toISOString();
+      // Host receives File/Blob bytes directly; no endpoint or credential is involved.
+      payload.attachments = [...selected];
       const user: ChatMessage = {
         id: payload.userMessageId,
         conversationId: cid,
         role: "user",
         content: payload.content,
-        attachments: selectedAttachments,
+        attachments: selected,
         status: "completed",
-        createdAt: now,
+        createdAt: new Date().toISOString(),
       };
-      const firstUserMessage = !this.messages
-        .list(cid)
-        .some((message) => message.role === "user");
-      this.messages.add(user);
-      if (firstUserMessage) void this.nameConversation(user);
-      this.messages.add({
-        ...user,
-        id: payload.assistantMessageId,
-        role: "assistant",
-        content: "",
-        attachments: [],
-        status: "pending",
-      });
+      const first = !this.messages.list(cid).some((m) => m.role === "user");
+      if (this.config.optimistic) {
+        this.messages.add(user);
+        this.messages.add({
+          ...user,
+          id: payload.assistantMessageId,
+          role: "assistant",
+          content: "",
+          attachments: [],
+          status: "pending",
+        });
+      }
       if (draft.text === payload.content) draft.text = "";
       draft.attachments = draft.attachments.filter(
-        (attachment) => !selectedAttachments.includes(attachment),
+        (a) => !selected.includes(a),
       );
       this.notify();
-      await this.run(payload, controller);
+      await this.run(payload, controller, send);
+      if (first && !controller.signal.aborted) void this.nameConversation(user);
     } catch (e) {
       if (!controller.signal.aborted) {
         this.error = errorText(e);
-        this.messages.update(cid, payload.assistantMessageId, {
-          status: "failed",
-          error: this.error,
-        });
+        if (this.config.optimistic)
+          this.messages.update(cid, payload.assistantMessageId, {
+            status: "failed",
+            error: this.error,
+          });
+        if (!this.config.optimistic) {
+          if (!draft.text) draft.text = payload.content;
+          draft.attachments = [...new Set([...selected, ...draft.attachments])];
+        }
       }
     } finally {
       if (this.runs.get(cid)?.controller === controller) this.runs.delete(cid);
       this.notify();
     }
   }
+  private async run(
+    payload: SendMessagePayload,
+    controller: AbortController,
+    action: NonNullable<ChatActions["send"]>,
+  ): Promise<void> {
+    const version = this.version;
+    const result = await action(payload, {
+      signal: controller.signal,
+      emit: (event) => {
+        if (!controller.signal.aborted && version === this.version)
+          this.receive(event);
+      },
+    });
+    if (controller.signal.aborted || version !== this.version || this.disposed)
+      return;
+    if (result)
+      for (const message of Array.isArray(result) ? result : [result])
+        this.messages.add(message);
+    if (this.config.optimistic)
+      this.messages.apply({
+        type: "message.completed",
+        conversationId: payload.conversationId,
+        messageId: payload.assistantMessageId,
+      });
+  }
+  async retry(messageId: string): Promise<void> {
+    const action = this.config.actions?.retry ?? this.config.actions?.send;
+    if (this.busy || !action) return;
+    const cid = this.activeId,
+      list = this.messages.list(cid),
+      index = list.findIndex((m) => m.id === messageId),
+      assistant = list[index],
+      user = list
+        .slice(0, index)
+        .reverse()
+        .find((m) => m.role === "user");
+    if (!user || !assistant) return;
+    const payload: SendMessagePayload = {
+      requestId: id(),
+      conversationId: cid,
+      userMessageId: user.id,
+      assistantMessageId: assistant.id,
+      content: user.content,
+      attachments: [...user.attachments],
+    };
+    const controller = new AbortController();
+    this.cancelled.delete(messageId);
+    this.runs.set(cid, { controller, payload });
+    if (this.config.optimistic)
+      this.messages.update(cid, messageId, {
+        status: "pending",
+        content: "",
+        error: undefined,
+      });
+    this.notify();
+    try {
+      await this.run(payload, controller, action);
+    } catch (e) {
+      if (!controller.signal.aborted) {
+        this.error = errorText(e);
+        if (this.config.optimistic)
+          this.messages.update(cid, messageId, {
+            status: "failed",
+            error: this.error,
+          });
+      }
+    } finally {
+      if (this.runs.get(cid)?.controller === controller) this.runs.delete(cid);
+      this.notify();
+    }
+  }
+  stop(cid = this.activeId): void {
+    const run = this.runs.get(cid);
+    run?.controller.abort();
+    if (run) {
+      this.cancelled.add(run.payload.assistantMessageId);
+      this.messages.apply({
+        type: "message.cancelled",
+        conversationId: cid,
+        messageId: run.payload.assistantMessageId,
+      });
+      this.runs.delete(cid);
+    }
+    for (const m of this.messages.list(cid))
+      if (
+        m.role === "assistant" &&
+        ["pending", "streaming"].includes(m.status)
+      ) {
+        this.cancelled.add(m.id);
+        this.messages.apply({
+          type: "message.cancelled",
+          conversationId: cid,
+          messageId: m.id,
+        });
+      }
+    this.history.draft(cid).attachments.forEach((a) => {
+      if (a.status === "uploading") {
+        this.uploads.cancel(a);
+        a.status = "pending";
+      }
+    });
+    try {
+      void Promise.resolve(this.config.actions?.stop?.(cid)).catch((e) => {
+        this.error = errorText(e);
+        this.notify();
+      });
+    } catch (e) {
+      this.error = errorText(e);
+    }
+    this.notify();
+  }
   private async nameConversation(firstMessage: ChatMessage): Promise<void> {
     const cid = firstMessage.conversationId;
     const conversation = this.history.items.find((item) => item.id === cid);
     if (
       this.config.conversationTitle === false ||
+      !this.config.actions?.renameConversation ||
       !conversation ||
       conversation.title !== "New conversation" ||
       this.history.revision(cid) !== 0
@@ -388,111 +494,27 @@ export class ChatEngine {
       this.notify();
     }
   }
-  private async uploadAttachmentFor(
-    attachment: import("../types").Attachment,
-  ): Promise<void> {
+
+  private async uploadAttachmentFor(attachment: Attachment): Promise<void> {
     await this.uploads.upload(attachment, this.notify);
-    this.events.emit({
-      type:
-        attachment.status === "uploaded"
-          ? "attachment.uploaded"
-          : "attachment.failed",
-      attachment,
-    });
-  }
-  private async run(
-    payload: SendMessagePayload,
-    controller: AbortController,
-  ): Promise<void> {
-    await this.config.transport.sendMessage(payload, controller.signal);
-    if (!controller.signal.aborted)
-      this.messages.apply({
-        type: "message.completed",
-        conversationId: payload.conversationId,
-        messageId: payload.assistantMessageId,
+    if (["uploaded", "failed"].includes(attachment.status))
+      this.events.emit({
+        type:
+          attachment.status === "uploaded"
+            ? "attachment.uploaded"
+            : "attachment.failed",
+        attachment,
       });
   }
-  async retry(messageId: string): Promise<void> {
-    const cid = this.activeId;
-    if (this.busy) return;
-    const list = this.messages.list(cid),
-      index = list.findIndex((m) => m.id === messageId),
-      assistant = list[index],
-      user = list
-        .slice(0, index)
-        .reverse()
-        .find((m) => m.role === "user");
-    if (!user || !assistant) return;
-    const payload: SendMessagePayload = {
-      requestId: id(),
-      conversationId: cid,
-      userMessageId: user.id,
-      assistantMessageId: assistant.id,
-      content: user.content,
-      attachments: user.attachments.map(
-        ({ id, name, size, type, url, status, progress }) => ({
-          id,
-          name,
-          size,
-          type,
-          url,
-          status,
-          progress,
-        }),
-      ),
-    };
-    const controller = new AbortController();
-    this.runs.set(cid, { payload, controller });
-    this.messages.update(cid, messageId, {
-      status: "pending",
-      content: "",
-      error: undefined,
-    });
-    this.notify();
-    try {
-      await this.run(payload, controller);
-    } catch (e) {
-      if (!controller.signal.aborted)
-        this.messages.update(cid, messageId, {
-          status: "failed",
-          error: errorText(e),
-        });
-    } finally {
-      if (this.runs.get(cid)?.controller === controller) this.runs.delete(cid);
-      this.notify();
-    }
-  }
-  stop(cid = this.activeId): void {
-    const run = this.runs.get(cid);
-    if (!run) return;
-    run.controller.abort();
-    this.messages.apply({
-      type: "message.cancelled",
-      conversationId: cid,
-      messageId: run.payload.assistantMessageId,
-    });
-    this.runs.delete(cid);
-    this.history.draft(cid).attachments.forEach((a) => {
-      if (a.status === "uploading") {
-        this.uploads.cancel(a);
-        a.status = "pending";
-      }
-    });
-    void this.config.transport.stopMessage?.(cid).catch((e) => {
-      this.error = errorText(e);
-      this.notify();
-    });
-    this.notify();
-  }
   dispose(): void {
+    if (this.disposed) return;
     this.disposed = true;
-    this.configVersion++;
+    this.version++;
     this.loadVersion++;
-    this.titleControllers.forEach((controller) => controller.abort());
+    for (const run of this.runs.values()) run.controller.abort();
+    this.runs.clear();
+    this.titleControllers.forEach((c) => c.abort());
     this.titleControllers.clear();
-    for (const cid of this.runs.keys()) this.stop(cid);
-    this.unsubscribe();
-    this.config.transport.disconnect();
     for (const conversation of this.history.items) {
       this.history
         .draft(conversation.id)
@@ -501,6 +523,7 @@ export class ChatEngine {
         .list(conversation.id)
         .forEach((m) => m.attachments.forEach((a) => this.uploads.release(a)));
     }
+    this.uploads.dispose();
     this.changes.clear();
     this.events.clear();
   }

@@ -1,3 +1,4 @@
+import type { ChatMessage } from "../../packages/chat-ui/src/types";
 import { test, expect } from "@playwright/test";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -17,12 +18,7 @@ const catalogs = Object.fromEntries(
   ]),
 ) as Record<LanguageCode, Messages>;
 import type { ChatWidgetElementApi } from "../../packages/chat-ui/src/web-component/ChatWidgetElement";
-import type {
-  ChatEvent,
-  ChatMessage,
-  Conversation,
-  Page,
-} from "../../packages/chat-ui/src/types";
+import type {} from "../../packages/chat-ui/src/types";
 test("20 live language keys, custom project labels, RTL and open preview without reload", async ({
   page,
 }) => {
@@ -133,207 +129,199 @@ test("React language prop updates immediately while a response is streaming", as
     page.getByRole("textbox", { name: "メッセージ", exact: true }),
   ).toHaveValue("Bản nháp giữ nguyên");
 });
-test("API, auth, upload, history and SSE webhook bridge URLs change live", async ({
+test("host data and callbacks update the widget without service calls", async ({
   page,
 }) => {
   await page.goto("/tests/fixtures/vanilla.html");
-  await expect(
-    page.getByRole("textbox", { name: "Message", exact: true }),
-  ).toBeEnabled();
-  const cid = await page.evaluate(
-    () =>
-      (document.querySelector("chat-widget") as ChatWidgetElementApi).options!
-        .engine.activeId,
+  await page.getByRole("textbox", { name: "Message", exact: true }).waitFor();
+  await page.evaluate(async () => {
+    const path = "/packages/chat-ui/src/index.ts";
+    const sdk = await import(path);
+    const old = document.querySelector("chat-widget") as ChatWidgetElementApi;
+    old.options?.engine?.dispose();
+    old.remove();
+    Reflect.set(window, "serviceCalls", 0);
+    const denied = () => {
+      Reflect.set(
+        window,
+        "serviceCalls",
+        Number(Reflect.get(window, "serviceCalls")) + 1,
+      );
+      throw new Error("SDK attempted a service call");
+    };
+    window.fetch = denied;
+    window.WebSocket = denied as unknown as typeof WebSocket;
+    window.EventSource = denied as unknown as typeof EventSource;
+    sdk.registerChatWidget();
+    const widget = document.createElement("chat-widget");
+    widget.style.cssText = "display:block;height:90vh";
+    const conversations = [
+      { id: "host", title: "Host supplied conversation", updatedAt: "" },
+    ];
+    let messages: ChatMessage[] = [];
+    widget.options = {
+      data: { conversations, messages, activeConversationId: "host" },
+      actions: {
+        send: async (payload) => {
+          Reflect.set(window, "lastHostPayload", payload.content);
+          messages = [
+            {
+              id: payload.userMessageId,
+              conversationId: "host",
+              role: "user",
+              content: payload.content,
+              status: "completed",
+              attachments: payload.attachments,
+              createdAt: new Date().toISOString(),
+            },
+            {
+              id: payload.assistantMessageId,
+              conversationId: "host",
+              role: "assistant",
+              content: "Host streaming",
+              status: "streaming",
+              attachments: [],
+              createdAt: new Date().toISOString(),
+            },
+          ];
+          await widget.updateOptions({ data: { messages: [...messages] } });
+          await new Promise((resolve) => setTimeout(resolve, 35));
+          messages = messages.map((message) =>
+            message.role === "assistant"
+              ? {
+                  ...message,
+                  content: "Host supplied response",
+                  status: "completed",
+                }
+              : message,
+          );
+          await widget.updateOptions({ data: { messages: [...messages] } });
+        },
+      },
+    };
+    document.querySelector("#host")!.append(widget);
+  });
+  await page
+    .getByRole("textbox", { name: "Message", exact: true })
+    .fill("Host handles this");
+  await page
+    .getByRole("textbox", { name: "Message", exact: true })
+    .press("Enter");
+  await expect(page.locator(".chat-message--assistant")).toContainText(
+    "Host supplied response",
   );
-  const requests: { url: string; token: string | undefined }[] = [];
-  await page.route(/^https:\/\/backend-[ab]\.test\//, async (route) => {
-    const request = route.request(),
-      url = new URL(request.url());
-    requests.push({ url: url.href, token: request.headers()["authorization"] });
-    let data: unknown;
-    if (url.pathname.endsWith("/conversations"))
-      data = {
-        items: [
+  expect(
+    await page.evaluate(() => Reflect.get(window, "lastHostPayload")),
+  ).toBe("Host handles this");
+  await page.evaluate(async () => {
+    const widget = document.querySelector(
+      "chat-widget",
+    ) as ChatWidgetElementApi;
+    await widget.updateOptions({
+      data: {
+        conversations: [
+          { id: "host", title: "Updated history from app", updatedAt: "" },
+        ],
+      },
+    });
+  });
+  await expect(page.locator(".chat-header strong")).toHaveText(
+    "Updated history from app",
+  );
+  expect(await page.evaluate(() => Reflect.get(window, "serviceCalls"))).toBe(
+    0,
+  );
+  const rejected = await page.evaluate(async () => {
+    const widget = document.querySelector(
+      "chat-widget",
+    ) as ChatWidgetElementApi;
+    try {
+      await widget.updateOptions({
+        backend: { apiKey: "must-not-be-stored" },
+      } as unknown as Partial<
+        import("../../packages/chat-ui/src/types").WidgetOptions
+      >);
+      return false;
+    } catch {
+      return !("backend" in widget.options!);
+    }
+  });
+  expect(rejected).toBe(true);
+});
+test("attachment previews require supplied bytes or a host loader, never fetch a private URL", async ({
+  page,
+}) => {
+  await page.goto("/tests/fixtures/vanilla.html");
+  await page.getByRole("textbox", { name: "Message", exact: true }).waitFor();
+  await page.evaluate(async () => {
+    const path = "/packages/chat-ui/src/index.ts";
+    await import(path);
+    const old = document.querySelector("chat-widget") as ChatWidgetElementApi;
+    old.options?.engine?.dispose();
+    old.remove();
+    Reflect.set(window, "previewFetches", 0);
+    window.fetch = () => {
+      Reflect.set(window, "previewFetches", 1);
+      throw new Error("Unexpected file fetch");
+    };
+    const widget = document.createElement("chat-widget");
+    widget.style.cssText = "display:block;height:90vh";
+    widget.options = {
+      data: {
+        conversations: [{ id: "files", title: "Files", updatedAt: "" }],
+        activeConversationId: "files",
+        messages: [
           {
-            id: cid,
-            title: "Same project",
-            updatedAt: new Date().toISOString(),
+            id: "file-message",
+            conversationId: "files",
+            role: "assistant",
+            content: "Host file",
+            status: "completed",
+            createdAt: new Date().toISOString(),
+            attachments: [
+              {
+                id: "private",
+                name: "private.txt",
+                type: "text/plain",
+                size: 4,
+                url: "https://private.test/file",
+                status: "uploaded",
+                progress: 100,
+              },
+            ],
           },
         ],
-      };
-    else if (url.pathname.endsWith("/history")) data = { items: [] };
-    else if (url.pathname.endsWith("/upload"))
-      data = { id: "remote", url: `${url.origin}/file.txt` };
-    else {
-      const payload = request.postDataJSON();
-      const event = {
-        type: "message.delta",
-        conversationId: payload.conversationId,
-        messageId: payload.assistantMessageId,
-        delta: `Reply ${url.hostname} ${url.pathname}`,
-      };
-      if (url.pathname === "/webhook-bridge") {
-        await route.fulfill({
-          contentType: "text/event-stream",
-          body: `data: ${JSON.stringify([event])}\n\n`,
-        });
-        return;
-      }
-      data = [event];
-    }
-    await route.fulfill({ json: data });
-  });
-  const update = async (baseUrl: string, prefix: string, bridge = false) =>
-    page.evaluate(
-      async ({ baseUrl, prefix, bridge }) => {
-        await (
-          document.querySelector("chat-widget") as ChatWidgetElementApi
-        ).updateOptions({
-          backend: {
-            api: {
-              baseUrl,
-              tokenProvider: () =>
-                baseUrl.includes("-a.") ? "token-A" : "token-B",
-            },
-            endpoints: {
-              sendMessage: `${prefix}/send`,
-              upload: `${prefix}/upload`,
-              history: `${prefix}/history`,
-              conversations: `${prefix}/conversations`,
-              ...(bridge ? { webhookEvents: "/webhook-bridge" } : {}),
-            },
-            transport: { type: bridge ? "sse" : "http" },
-            parseEvents: (data) => data as ChatEvent[],
-            parseUpload: (data) => data as { id: string; url: string },
-            parseHistory: (data) => data as Page<ChatMessage>,
-            parseConversations: (data) => data as Page<Conversation>,
-            parseConversation: (data) => data as Conversation,
-          },
-        });
       },
-      { baseUrl, prefix, bridge },
-    );
-  await page
-    .getByRole("textbox", { name: "Message", exact: true })
-    .fill("Saved draft");
-  await update("https://backend-a.test", "/v1");
-  await expect(
-    page.getByRole("textbox", { name: "Message", exact: true }),
-  ).toHaveValue("Saved draft");
-  await page
-    .getByRole("textbox", { name: "Message", exact: true })
-    .press("Enter");
-  await expect(page.locator(".chat-message--assistant")).toContainText(
-    "backend-a.test /v1/send",
-  );
-  await page
-    .getByRole("textbox", { name: "Message", exact: true })
-    .fill("Next backend");
-  await update("https://backend-b.test", "/v2");
-  await page.locator("input[type=file]").setInputFiles({
-    name: "new.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from("test"),
+    };
+    document.querySelector("#host")!.append(widget);
   });
   await page
-    .getByRole("textbox", { name: "Message", exact: true })
-    .press("Enter");
-  await expect(page.locator(".chat-message--assistant")).toContainText(
-    "backend-b.test /v2/send",
+    .getByRole("button", { name: "Preview private.txt", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toContainText(
+    "File data is unavailable",
   );
-  expect(
-    requests.some(
-      (request) => request.url === "https://backend-b.test/v2/upload",
-    ),
-  ).toBe(true);
-  expect(
-    requests
-      .filter((request) => request.url.startsWith("https://backend-b"))
-      .every((request) => request.token === "Bearer token-B"),
-  ).toBe(true);
-  await update("https://backend-b.test", "/v3", true);
-  await page
-    .getByRole("textbox", { name: "Message", exact: true })
-    .fill("Webhook bridge");
-  await page
-    .getByRole("textbox", { name: "Message", exact: true })
-    .press("Enter");
-  await expect(page.locator(".chat-message--assistant")).toContainText(
-    "/webhook-bridge",
+  expect(await page.evaluate(() => Reflect.get(window, "previewFetches"))).toBe(
+    0,
   );
-  expect(
-    requests.some((request) =>
-      request.url.startsWith("https://backend-b.test/v3/history?"),
-    ),
-  ).toBe(true);
-});
-test("WebSocket URL changes close the previous socket and use the new one", async ({
-  page,
-}) => {
-  const closed: string[] = [],
-    sent: string[] = [];
-  for (const name of ["a", "b"])
-    await page.routeWebSocket(`wss://socket-${name}.test/chat`, (socket) => {
-      socket.onClose(() => closed.push(name));
-      socket.onMessage((raw) => {
-        const payload = JSON.parse(String(raw));
-        if (payload.type !== "message.send") return;
-        sent.push(name);
-        socket.send(
-          JSON.stringify([
-            {
-              type: "message.delta",
-              conversationId: payload.conversationId,
-              messageId: payload.assistantMessageId,
-              delta: `Socket ${name}`,
-            },
-            {
-              type: "message.completed",
-              conversationId: payload.conversationId,
-              messageId: payload.assistantMessageId,
-            },
-          ]),
-        );
-      });
+  await page
+    .getByRole("button", { name: "Close preview", exact: true })
+    .click();
+  await page.evaluate(async () => {
+    await (
+      document.querySelector("chat-widget") as ChatWidgetElementApi
+    ).updateOptions({
+      filePreview: {
+        loadFile: async () =>
+          new Blob(["Host loaded bytes"], { type: "text/plain" }),
+      },
     });
-  await page.goto("/tests/fixtures/vanilla.html");
-  await expect(
-    page.getByRole("textbox", { name: "Message", exact: true }),
-  ).toBeEnabled();
-  const update = async (name: string) =>
-    page.evaluate(async (name) => {
-      const path = "/packages/chat-ui/src/core/index.ts";
-      const sdk = await import(path);
-      const engine = (
-        document.querySelector("chat-widget") as ChatWidgetElementApi
-      ).options!.engine;
-      await engine.updateConfig({
-        transport: new sdk.WebSocketTransport({
-          url: `wss://socket-${name}.test/chat`,
-          parse: (data: unknown) => data as ChatEvent[],
-        }),
-      });
-    }, name);
-  await update("a");
+  });
   await page
-    .getByRole("textbox", { name: "Message", exact: true })
-    .fill("First socket");
-  await page
-    .getByRole("textbox", { name: "Message", exact: true })
-    .press("Enter");
-  await expect(page.locator(".chat-message--assistant").last()).toContainText(
-    "Socket a",
+    .getByRole("button", { name: "Preview private.txt", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toContainText("Host loaded bytes");
+  expect(await page.evaluate(() => Reflect.get(window, "previewFetches"))).toBe(
+    0,
   );
-  await update("b");
-  await expect.poll(() => closed).toContain("a");
-  await page
-    .getByRole("textbox", { name: "Message", exact: true })
-    .fill("Second socket");
-  await page
-    .getByRole("textbox", { name: "Message", exact: true })
-    .press("Enter");
-  await expect(page.locator(".chat-message--assistant").last()).toContainText(
-    "Socket b",
-  );
-  expect(sent).toEqual(["a", "b"]);
 });

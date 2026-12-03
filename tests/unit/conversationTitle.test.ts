@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   ChatEngine,
-  CustomTransport,
   HistoryManager,
   summarizeConversationTitle,
 } from "../../packages/chat-ui/src/core";
@@ -23,10 +22,14 @@ const first: ChatMessage = {
 };
 function fixture(title?: ChatConfig["conversationTitle"]) {
   const base = createMockEngine();
-  const rename = vi.spyOn(base.config.history, "rename");
+  const rename = vi.fn(async () => {});
   const engine = new ChatEngine({
     ...base.config,
-    transport: new CustomTransport(async () => {}),
+    actions: {
+      ...base.config.actions,
+      renameConversation: rename,
+      send: async () => {},
+    },
     conversationTitle: title,
   });
   return {

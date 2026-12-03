@@ -66,7 +66,7 @@
   "sidebarFooter": "Chat UI SDK · tarayıcı yerel",
   "uploadTooLarge": "{name} dosyası {size} bayt yükleme sınırını aşıyor",
   "unsupportedType": "Desteklenmeyen dosya türü: {type}",
-  "uploadRequired": "Yükleme adresi veya callback yapılandırın",
+  "uploadRequired": "Uygulamanın yükleme callback işlevini sağlayın",
   "uploadFailed": "Yükleme başarısız",
   "historyFailed": "Geçmiş yüklenemedi",
   "unknownError": "Bilinmeyen hata",

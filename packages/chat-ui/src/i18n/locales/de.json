@@ -66,7 +66,7 @@
   "sidebarFooter": "Chat UI SDK · browsernativ",
   "uploadTooLarge": "Datei {name} überschreitet das Uploadlimit von {size} Byte",
   "unsupportedType": "Nicht unterstützter Dateityp: {type}",
-  "uploadRequired": "Upload-Endpunkt oder Callback konfigurieren",
+  "uploadRequired": "Upload-Callback der Anwendung bereitstellen",
   "uploadFailed": "Upload fehlgeschlagen",
   "historyFailed": "Verlauf kann nicht geladen werden",
   "unknownError": "Unbekannter Fehler",

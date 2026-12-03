@@ -66,7 +66,7 @@
   "sidebarFooter": "Chat UI SDK · ब्राउज़र नेटिव",
   "uploadTooLarge": "फ़ाइल {name}, {size} बाइट की अपलोड सीमा से बड़ी है",
   "unsupportedType": "फ़ाइल प्रकार समर्थित नहीं: {type}",
-  "uploadRequired": "अपलोड endpoint या callback सेट करें",
+  "uploadRequired": "होस्ट ऐप का अपलोड callback दें",
   "uploadFailed": "अपलोड विफल",
   "historyFailed": "इतिहास लोड नहीं हो सका",
   "unknownError": "अज्ञात त्रुटि",

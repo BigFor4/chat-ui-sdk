@@ -1,9 +1,5 @@
-import type {
-  WidgetOptions,
-  BackendConnectionConfig,
-  BrandingConfig,
-  AppearanceConfig,
-} from "../types";
+import type { WidgetOptions, BrandingConfig, AppearanceConfig } from "../types";
+import { assertDataOnly } from "../core/dataOnly";
 import { isLanguageCode, type LanguageCode } from "../i18n";
 import { mountChatWidget, type WidgetHandle } from "../components/ChatView";
 export interface ChatWidgetElementApi extends HTMLElement {
@@ -11,7 +7,8 @@ export interface ChatWidgetElementApi extends HTMLElement {
   language: LanguageCode;
   branding: BrandingConfig | undefined;
   appearance: AppearanceConfig | undefined;
-  backend: BackendConnectionConfig | undefined;
+  data: import("../types").ChatData | undefined;
+  actions: import("../types").ChatActions | undefined;
   updateOptions(patch: Partial<WidgetOptions>): Promise<void>;
 }
 declare global {
@@ -55,11 +52,17 @@ export function registerChatWidget(tag = "chat-widget"): void {
     get appearance(): AppearanceConfig | undefined {
       return this.settings?.appearance;
     }
-    set backend(value: BackendConnectionConfig | undefined) {
-      void this.updateOptions({ backend: value }).catch(this.report);
+    set data(value: import("../types").ChatData | undefined) {
+      void this.updateOptions({ data: value }).catch(this.report);
     }
-    get backend(): BackendConnectionConfig | undefined {
-      return this.settings?.backend;
+    get data(): import("../types").ChatData | undefined {
+      return this.settings?.data;
+    }
+    set actions(value: import("../types").ChatActions | undefined) {
+      void this.updateOptions({ actions: value }).catch(this.report);
+    }
+    get actions(): import("../types").ChatActions | undefined {
+      return this.settings?.actions;
     }
     attributeChangedCallback(
       _name: string,
@@ -75,10 +78,11 @@ export function registerChatWidget(tag = "chat-widget"): void {
     async updateOptions(patch: Partial<WidgetOptions>): Promise<void> {
       if (patch.language !== undefined && !isLanguageCode(patch.language))
         throw new Error("Unsupported language code");
+      assertDataOnly(patch);
       const previous = this.settings;
       this.pending = { ...this.pending, ...patch };
       const engine = patch.engine ?? previous?.engine;
-      if (!engine) return;
+
       this.settings = { ...this.pending, engine };
       if (!this.isConnected) return;
       if (this.handle && previous?.engine === engine)

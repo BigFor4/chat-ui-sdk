@@ -23,10 +23,15 @@ export function ChatWidget({ className, style, ...options }: ChatWidgetProps) {
   }, [options.engine]);
   useEffect(() => {
     const ui = { ...latest.current };
-    delete ui.backend;
     void widget.current?.updateOptions(ui).catch(() => {});
   }, [
     options.engine,
+    options.data,
+    options.actions,
+    options.optimistic,
+    options.maxFileSize,
+    options.allowedMimeTypes,
+    options.conversationTitle,
     options.language,
     options.translations,
     options.branding,
@@ -39,15 +44,6 @@ export function ChatWidget({ className, style, ...options }: ChatWidgetProps) {
     options.onError,
     options.filePreview,
   ]);
-  const appliedBackend = useRef(options.backend);
-  useEffect(() => {
-    if (appliedBackend.current === options.backend) return;
-    appliedBackend.current = options.backend;
-    if (options.backend)
-      void widget.current
-        ?.updateOptions({ backend: options.backend })
-        .catch(() => {});
-  }, [options.engine, options.backend]);
   return createElement("div", {
     ref,
     className,

@@ -13,6 +13,7 @@ export function messageItem(
   t: Translate,
   language: LanguageCode,
   branding?: BrandingConfig,
+  canRetry = true,
 ): HTMLElement {
   const row = element("article", `chat-message chat-message--${message.role}`);
   row.dataset.messageId = message.id;
@@ -110,6 +111,7 @@ export function messageItem(
     element("span", "", t(message.status)),
   );
   if (
+    canRetry &&
     message.role === "assistant" &&
     !["pending", "streaming"].includes(message.status)
   )

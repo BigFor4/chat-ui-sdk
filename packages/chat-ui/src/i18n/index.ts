@@ -42,6 +42,10 @@ export const languages = [
 ] as const;
 export type LanguageCode = (typeof languages)[number]["code"];
 export type TranslationKey =
+  | "searchConversations"
+  | "noConversations"
+  | "cancel"
+  | "save"
   | "newConversation"
   | "conversations"
   | "toggleHistory"

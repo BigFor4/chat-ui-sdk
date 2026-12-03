@@ -14,6 +14,7 @@ import { errorText } from "../core/EventEmitter";
 import { ClipboardManager } from "../core/ClipboardManager";
 import { element, button, safeUrl } from "./dom";
 import { AttachmentViewer } from "./preview/AttachmentViewer";
+import { conversationDialog } from "./ConversationDialog";
 import { messageItem } from "./MessageItem";
 import css from "../styles/chat.scss?inline";
 interface ViewState {
@@ -22,6 +23,7 @@ interface ViewState {
   end: number;
   scroll: number;
   sidebar: boolean;
+  search?: string;
   attachment?: Attachment;
   theme: "light" | "dark";
 }
@@ -55,6 +57,10 @@ function createChatView(
   style.textContent = css;
   const shell = element("div", "chat-sdk");
   shell.dataset.theme = options.theme ?? "light";
+  shell.classList.toggle(
+    "chat-history-open",
+    matchMedia("(min-width: 701px)").matches,
+  );
   shell.lang = language;
   shell.dir = languageDirection(language);
   root.append(style, shell);
@@ -78,16 +84,67 @@ function createChatView(
   const run = (action: () => Promise<void>) => {
     void action().catch(report);
   };
-  sidebar.append(
-    brand,
-    button(
-      t("newConversation"),
-      () => {
-        shell.classList.remove("chat-history-open");
+  const toggleHistory = button(
+    t("toggleHistory"),
+    () => {
+      shell.classList.toggle("chat-history-open");
+      toggleHistory.setAttribute(
+        "aria-expanded",
+        String(shell.classList.contains("chat-history-open")),
+      );
+    },
+    "◫",
+  );
+  toggleHistory.classList.add("chat-history-toggle");
+  toggleHistory.setAttribute(
+    "aria-expanded",
+    String(shell.classList.contains("chat-history-open")),
+  );
+  const sidebarTop = element("div", "chat-sidebar-top");
+  sidebarTop.append(brand, toggleHistory);
+  const createButton = button(
+    t("newConversation"),
+    () => {
+      if (engine.emptyConversationId) {
         run(() => engine.create());
-      },
-      `＋  ${t("newConversation")}`,
-    ),
+        return;
+      }
+      conversationDialog(
+        shell,
+        t,
+        t("newConversation"),
+        t("newConversation"),
+        async (title) => {
+          await engine.create(
+            title === t("newConversation") ? "New conversation" : title,
+          );
+          if (matchMedia("(max-width: 700px)").matches)
+            shell.classList.remove("chat-history-open");
+        },
+      );
+    },
+    `＋  ${t("newConversation")}`,
+  );
+  createButton.classList.add("chat-new-conversation");
+  const search = element("input", "chat-history-search");
+  search.type = "search";
+  search.placeholder = t("searchConversations");
+  search.setAttribute("aria-label", t("searchConversations"));
+  search.oninput = () => render();
+  const searchButton = button(
+    t("searchConversations"),
+    () => {
+      shell.classList.add("chat-history-open");
+      search.focus();
+    },
+    "⌕",
+  );
+  searchButton.classList.add("chat-search-button");
+  sidebar.append(
+    sidebarTop,
+    createButton,
+    searchButton,
+    search,
     element("div", "chat-section-label", t("conversations")),
     history,
     element(
@@ -100,23 +157,7 @@ function createChatView(
     header = element("header", "chat-header");
   const heading = element("strong", "", options.title ?? t("workspace"));
   const connection = element("span", "chat-header-status");
-  header.append(
-    button(
-      t("toggleHistory"),
-      () => shell.classList.toggle("chat-history-open"),
-      "☰",
-    ),
-    heading,
-    connection,
-    button(
-      t("toggleTheme"),
-      () => {
-        shell.dataset.theme = shell.dataset.theme === "dark" ? "light" : "dark";
-        applyAppearance(shell, options.appearance);
-      },
-      "◐",
-    ),
-  );
+  header.append(heading, connection);
   const list = element("div", "chat-messages");
   list.setAttribute("role", "log");
   list.setAttribute("aria-label", t("messages"));
@@ -144,6 +185,8 @@ function createChatView(
     resize();
     send.disabled =
       !!options.disabled ||
+      engine.loading ||
+      !!engine.selectingId ||
       !engine.config.actions?.send ||
       (!engine.busy &&
         !textarea.value.trim() &&
@@ -231,27 +274,37 @@ function createChatView(
     renderedAttachments = "";
   function render(): void {
     connection.textContent = engine.busy ? `● ${t("generating")}` : "";
-    const createButton =
-      sidebar.querySelector<HTMLButtonElement>(".chat-button");
-    if (createButton)
-      createButton.disabled = !engine.config.actions?.createConversation;
+    createButton.disabled =
+      !engine.config.actions?.createConversation || engine.creating;
+    toggleHistory.setAttribute(
+      "aria-expanded",
+      String(shell.classList.contains("chat-history-open")),
+    );
     const conversations = JSON.stringify([
       engine.history.items,
       engine.activeId,
       engine.history.cursor,
       engine.history.loading,
+      engine.selectingId,
+      search.value,
+      !!engine.config.actions?.renameConversation,
+      !!engine.config.actions?.deleteConversation,
     ]);
     if (conversations !== renderedHistory) {
       renderedHistory = conversations;
       history.replaceChildren();
-      for (const conversation of engine.history.items) {
+      const query = search.value.trim().toLocaleLowerCase(language);
+      for (const conversation of engine.history.items.filter((c) =>
+        displayTitle(c.title).toLocaleLowerCase(language).includes(query),
+      )) {
         const row = element(
           "div",
           `chat-history-row ${conversation.id === engine.activeId ? "is-active" : ""}`,
         );
         row.append(
           button(displayTitle(conversation.title), () => {
-            shell.classList.remove("chat-history-open");
+            if (matchMedia("(max-width: 700px)").matches)
+              shell.classList.remove("chat-history-open");
             run(() => engine.select(conversation.id));
           }),
         );
@@ -259,15 +312,16 @@ function createChatView(
           button(
             t("rename", { name: displayTitle(conversation.title) }),
             () => {
-              const title = prompt(
+              conversationDialog(
+                shell,
+                t,
                 t("conversationTitle"),
                 displayTitle(conversation.title),
-              );
-              if (title)
-                run(async () => {
+                async (title) => {
                   await engine.history.rename(conversation.id, title);
                   engine.notify();
-                });
+                },
+              );
             },
             "✎",
           ),
@@ -280,8 +334,16 @@ function createChatView(
         const actions = row.querySelectorAll("button");
         actions[1].disabled = !engine.config.actions?.renameConversation;
         actions[2].disabled = !engine.config.actions?.deleteConversation;
+        actions[1].hidden = !engine.config.actions?.renameConversation;
+        actions[2].hidden = !engine.config.actions?.deleteConversation;
+        if (conversation.id === engine.selectingId)
+          row.setAttribute("aria-busy", "true");
         history.append(row);
       }
+      if (!history.children.length)
+        history.append(
+          element("p", "chat-history-empty", t("noConversations")),
+        );
       if (engine.history.cursor)
         history.append(
           button(t("loadMore"), () =>
@@ -306,6 +368,7 @@ function createChatView(
       engine.activeId,
       messages,
       engine.loading,
+      engine.selectingId,
       engine.messageCursor,
     ]);
     if (signature !== renderedMessages) {
@@ -317,7 +380,19 @@ function createChatView(
         list.append(
           button(t("loadEarlier"), () => run(() => engine.moreMessages())),
         );
-      if (!messages.length) {
+      list.setAttribute(
+        "aria-busy",
+        String(engine.loading || !!engine.selectingId),
+      );
+      if (engine.loading || engine.selectingId) {
+        const loading = element(
+          "div",
+          "chat-history-loading",
+          t("loadingHistory"),
+        );
+        loading.setAttribute("role", "status");
+        list.append(loading);
+      } else if (!messages.length) {
         const empty = element("div", "chat-empty");
         empty.append(
           brandMark(options.branding, "chat-empty-mark"),
@@ -331,20 +406,21 @@ function createChatView(
         );
         list.append(empty);
       }
-      messages.forEach((m) =>
-        list.append(
-          messageItem(
-            m,
-            () => run(() => engine.retry(m.id)),
-            report,
-            (attachment) => viewer.open(attachment),
-            t,
-            language,
-            options.branding,
-            !!(engine.config.actions?.retry ?? engine.config.actions?.send),
+      if (!engine.loading && !engine.selectingId)
+        messages.forEach((m) =>
+          list.append(
+            messageItem(
+              m,
+              () => run(() => engine.retry(m.id)),
+              report,
+              (attachment) => viewer.open(attachment),
+              t,
+              language,
+              options.branding,
+              !!(engine.config.actions?.retry ?? engine.config.actions?.send),
+            ),
           ),
-        ),
-      );
+        );
       if (nearBottom) list.scrollTop = list.scrollHeight;
     }
     if (textarea.value !== engine.draft.text) {
@@ -421,12 +497,18 @@ function createChatView(
     send.title = engine.busy ? t("stopGeneration") : t("sendMessage");
     send.disabled =
       !!options.disabled ||
+      engine.loading ||
+      !!engine.selectingId ||
       !engine.config.actions?.send ||
       (!engine.busy &&
         (!engine.activeId ||
           (!engine.draft.text.trim() && !engine.draft.attachments.length)));
     textarea.disabled =
-      !!options.disabled || !engine.activeId || !engine.config.actions?.send;
+      !!options.disabled ||
+      engine.loading ||
+      !!engine.selectingId ||
+      !engine.activeId ||
+      !engine.config.actions?.send;
     upload.disabled = textarea.disabled;
   }
   const unsubscribe = engine.changes.subscribe(render);
@@ -449,11 +531,14 @@ function createChatView(
         end: textarea.selectionEnd,
         scroll: list.scrollTop,
         sidebar: shell.classList.contains("chat-history-open"),
+        search: search.value,
         attachment: viewer.currentAttachment,
         theme: shell.dataset.theme as "light" | "dark",
       };
     },
     restoreState(state) {
+      search.value = state.search ?? "";
+      render();
       list.scrollTop = state.scroll;
       shell.classList.toggle("chat-history-open", state.sidebar);
       shell.dataset.theme = state.theme;

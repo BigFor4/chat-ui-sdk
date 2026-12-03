@@ -74,5 +74,9 @@
   "titleRequired": "Shigar da taken tattaunawa",
   "networkError": "Buƙata ta gaza (HTTP {status})",
   "sheetError": "Ba a iya karanta takarda ba",
-  "canvasError": "Babu canvas"
+  "canvasError": "Babu canvas",
+  "searchConversations": "Nemo tattaunawa",
+  "noConversations": "Ba a sami tattaunawa ba",
+  "cancel": "Soke",
+  "save": "Ajiye"
 }

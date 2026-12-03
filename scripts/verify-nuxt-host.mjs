@@ -38,7 +38,11 @@ try {
       path: `artifacts/nuxt2-${mobile ? "mobile" : "desktop"}-light.png`,
       fullPage: true,
     });
-    await page.getByRole("button", { name: "Toggle theme" }).click();
+    await page.evaluate(async () => {
+      await document
+        .querySelector("chat-widget")
+        .updateOptions({ theme: "dark" });
+    });
     await page.screenshot({
       path: `artifacts/nuxt2-${mobile ? "mobile" : "desktop"}-dark.png`,
       fullPage: true,

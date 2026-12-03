@@ -74,5 +74,9 @@
   "titleRequired": "أدخل عنوان المحادثة",
   "networkError": "فشل الطلب (HTTP {status})",
   "sheetError": "تعذّرت قراءة ورقة العمل",
-  "canvasError": "لوحة الرسم غير متاحة"
+  "canvasError": "لوحة الرسم غير متاحة",
+  "searchConversations": "البحث في المحادثات",
+  "noConversations": "لم يتم العثور على محادثات",
+  "cancel": "إلغاء",
+  "save": "حفظ"
 }

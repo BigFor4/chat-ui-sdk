@@ -74,5 +74,9 @@
   "titleRequired": "กรุณาป้อนชื่อการสนทนา",
   "networkError": "คำขอล้มเหลว (HTTP {status})",
   "sheetError": "ไม่สามารถอ่านแผ่นงาน",
-  "canvasError": "ไม่สามารถใช้งานแคนวาส"
+  "canvasError": "ไม่สามารถใช้งานแคนวาส",
+  "searchConversations": "ค้นหาการสนทนา",
+  "noConversations": "ไม่พบการสนทนา",
+  "cancel": "ยกเลิก",
+  "save": "บันทึก"
 }

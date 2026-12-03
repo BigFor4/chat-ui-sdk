@@ -74,5 +74,9 @@
   "titleRequired": "Introduce un título para la conversación",
   "networkError": "Solicitud fallida (HTTP {status})",
   "sheetError": "No se puede leer la hoja",
-  "canvasError": "El lienzo no está disponible"
+  "canvasError": "El lienzo no está disponible",
+  "searchConversations": "Buscar conversaciones",
+  "noConversations": "No se encontraron conversaciones",
+  "cancel": "Cancelar",
+  "save": "Guardar"
 }

@@ -74,5 +74,9 @@
   "titleRequired": "会話のタイトルを入力してください",
   "networkError": "リクエスト失敗（HTTP {status}）",
   "sheetError": "ワークシートを読み込めません",
-  "canvasError": "キャンバスを利用できません"
+  "canvasError": "キャンバスを利用できません",
+  "searchConversations": "会話を検索",
+  "noConversations": "会話が見つかりません",
+  "cancel": "キャンセル",
+  "save": "保存"
 }

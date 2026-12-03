@@ -29,7 +29,7 @@ test("20 live language keys, custom project labels, RTL and open preview without
   await page
     .getByRole("textbox", { name: "Message", exact: true })
     .fill("Draft stays unchanged");
-  await page.locator("input[type=file]").setInputFiles({
+  await page.locator(".chat-composer input[type=file]").setInputFiles({
     name: "note.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("File content stays unchanged"),

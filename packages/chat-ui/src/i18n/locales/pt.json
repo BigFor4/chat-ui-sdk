@@ -74,5 +74,9 @@
   "titleRequired": "Digite um título para a conversa",
   "networkError": "Falha na solicitação (HTTP {status})",
   "sheetError": "Não foi possível ler a planilha",
-  "canvasError": "Canvas indisponível"
+  "canvasError": "Canvas indisponível",
+  "searchConversations": "Pesquisar conversas",
+  "noConversations": "Nenhuma conversa encontrada",
+  "cancel": "Cancelar",
+  "save": "Salvar"
 }

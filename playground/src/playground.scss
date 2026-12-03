@@ -15,13 +15,17 @@ body {
 }
 .settings {
   flex-shrink: 0;
-  max-height: 45dvh;
+  max-height: 42dvh;
   overflow: auto;
+  margin-bottom: 20px;
+}
+.settings-top {
   display: flex;
   align-items: center;
-  gap: 18px;
+  justify-content: space-between;
+  gap: 16px;
   flex-wrap: wrap;
-  margin-bottom: 20px;
+  margin-bottom: 12px;
 }
 small {
   font-size: 9px;
@@ -29,51 +33,76 @@ small {
   margin-left: 10px;
   color: #7b7f8c;
 }
-label {
+.settings-top label {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
 }
 input,
 select,
 button {
   font: inherit;
-  padding: 8px 12px;
+  padding: 8px 10px;
   border: 1px solid #dce0ea;
   border-radius: 7px;
   background: white;
+  min-width: 0;
 }
-details {
-  flex-basis: 100%;
+summary {
+  cursor: pointer;
+  padding: 8px 0;
 }
-details[open] {
+.appearance-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 24px;
+  padding: 12px 0;
+}
+.appearance-grid > label {
+  display: grid;
+  gap: 7px;
+  align-content: start;
+}
+.appearance-grid input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 38px;
+}
+.color-field {
   display: flex;
+  gap: 8px;
 }
-details label {
-  display: inline-flex;
-  margin: 10px;
+.color-field input[type="color"] {
+  width: 46px;
+  flex-shrink: 0;
+  padding: 3px;
 }
-details p {
+.logo-sample {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.logo-sample img {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+}
+.branding-controls p {
+  color: #737887;
   font-size: 11px;
 }
 .preview {
   flex: 1;
   min-height: 420px;
-
   box-shadow: 0 15px 60px #2936570a;
   border-radius: 16px;
-}
-.error {
-  color: #b12a44;
 }
 @media (max-width: 700px) {
   .playground {
     padding: 8px;
   }
-  .settings {
-    gap: 8px;
-  }
-  .preview {
-    min-height: 420px;
+  .appearance-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
   }
 }

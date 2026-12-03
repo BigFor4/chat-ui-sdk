@@ -10,6 +10,9 @@ The user requested that SDK consumers pass chat/history data rather than keys or
 - Replaced connector-specific tests with data-boundary, rejection, callback and no-service-call tests. Existing viewer, clipboard and branding tests remain relevant.
 - Updated recipes, playground and Nuxt project config to the new API. Developer controls remain only in the SDK playground. The frontend installs the local tarball via package.json/yarn.lock and contains no copied static SDK bundles.
 
-Run npm ci; npm run dev -- --port 5184 for the playground. Run typecheck, lint, test, test:e2e, build and pack:sdk to validate/package. Current archive: artifacts/sdk-chat-ui-0.3.0.tgz. The package is not published to a registry. Framework examples are source recipes; Nuxt 3 and Next complete builds and non-Chromium browser coverage remain unverified. No real application backend credentials/services were provided; application integration must implement its own callbacks.
+Run npm ci; npm run dev -- --port 5184 for the playground. Run typecheck, lint, test, test:e2e, build and pack:sdk to validate/package. Current archive: artifacts/sdk-chat-ui-0.3.1.tgz. The package is not published to a registry. Framework examples are source recipes; Nuxt 3 and Next complete builds and non-Chromium browser coverage remain unverified. No real application backend credentials/services were provided; application integration must implement its own callbacks.
 
 AionUi source inspection and attribution are documented in ARCHITECTURE.md, LICENSE and NOTICE. No AionUi implementation or CSS was copied. Third-party renderer licenses are included.
+
+
+Version 0.3.1 adds guarded empty conversation creation, create/rename dialogs, sidebar icon rail and search, lazy history loading feedback, optional history timestamps, local logo upload in the playground, and separate live interface color controls. The theme button and playground data-source/JSON controls were removed at the user's request.

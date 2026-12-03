@@ -74,5 +74,9 @@
   "titleRequired": "Saisissez un titre de conversation",
   "networkError": "Échec de la requête (HTTP {status})",
   "sheetError": "Impossible de lire la feuille",
-  "canvasError": "Le canevas est indisponible"
+  "canvasError": "Le canevas est indisponible",
+  "searchConversations": "Rechercher des conversations",
+  "noConversations": "Aucune conversation trouvée",
+  "cancel": "Annuler",
+  "save": "Enregistrer"
 }

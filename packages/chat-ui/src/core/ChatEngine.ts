@@ -25,6 +25,11 @@ export class ChatEngine {
   activeId = "";
   error?: string;
   loading = false;
+  selectingId?: string;
+  creating = false;
+  private emptyIds = new Set<string>();
+  private nonEmptyIds = new Set<string>();
+  private loadedIds = new Set<string>();
   messageCursor?: string;
   private runs = new Map<
     string,
@@ -123,15 +128,16 @@ export class ChatEngine {
         this.activeId = this.history.items[0]?.id ?? "";
     }
     if (patch.activeConversationId !== undefined) {
-      this.loadVersion++;
       this.activeId = patch.activeConversationId;
     }
     if (!this.activeId)
       this.activeId =
         patch.messages?.[0]?.conversationId ?? this.history.items[0]?.id ?? "";
     if (patch.messages !== undefined) {
+      if (this.activeId) this.loadedIds.add(this.activeId);
       const grouped = new Map<string, ChatMessage[]>();
       for (const m of patch.messages) {
+        this.nonEmptyIds.add(m.conversationId);
         const list = grouped.get(m.conversationId) ?? [];
         list.push({ ...m, attachments: [...m.attachments] });
         grouped.set(m.conversationId, list);
@@ -153,6 +159,7 @@ export class ChatEngine {
       for (const cid of [...this.runs.keys()]) this.stop(cid);
       this.version++;
       this.loadVersion++;
+      this.selectingId = undefined;
       this.titleControllers.forEach((c) => c.abort());
       this.titleControllers.clear();
     }
@@ -180,25 +187,59 @@ export class ChatEngine {
     this.events.emit(event);
     this.notify();
   }
-  async create(): Promise<void> {
+  get emptyConversationId(): string | undefined {
+    return this.history.items.find(
+      (c) =>
+        (this.emptyIds.has(c.id) ||
+          (c.title === "New conversation" && this.loadedIds.has(c.id)) ||
+          c.messageCount === 0) &&
+        !this.nonEmptyIds.has(c.id) &&
+        !this.messages.list(c.id).length &&
+        !c.messageCount,
+    )?.id;
+  }
+  async create(title = "New conversation"): Promise<void> {
+    if (this.creating) return;
+    const emptyId = this.emptyConversationId;
+    if (emptyId) {
+      if (emptyId !== this.activeId) await this.select(emptyId);
+      return;
+    }
     const version = this.version;
-    const item = await this.history.create();
-    if (this.disposed || version !== this.version) return;
-    if (this.config.optimistic) await this.select(item.id);
-    else this.notify();
+    this.creating = true;
+    this.notify();
+    try {
+      const item = await this.history.create(title);
+      if (this.disposed || version !== this.version) return;
+      this.emptyIds.add(item.id);
+      if (this.config.optimistic) await this.select(item.id);
+    } finally {
+      this.creating = false;
+      this.notify();
+    }
   }
   async select(cid: string): Promise<void> {
     const version = ++this.loadVersion;
     this.error = undefined;
+    this.selectingId = cid;
+    this.notify();
     try {
-      await this.config.actions?.selectConversation?.(cid);
+      const result = await this.config.actions?.selectConversation?.(cid);
       if (this.disposed || version !== this.loadVersion) return;
-      if (this.config.optimistic || !this.config.actions?.selectConversation)
+      if (Array.isArray(result)) {
+        this.messages.set(cid, result);
+        this.activeId = cid;
+      } else if (
+        this.config.optimistic ||
+        !this.config.actions?.selectConversation
+      )
         this.activeId = cid;
     } catch (e) {
       if (version === this.loadVersion) this.error = errorText(e);
+    } finally {
+      if (version === this.loadVersion) this.selectingId = undefined;
+      this.notify();
     }
-    this.notify();
   }
   async moreMessages(): Promise<void> {
     if (!this.messageCursor || !this.config.actions?.loadEarlierMessages)
@@ -296,6 +337,7 @@ export class ChatEngine {
       };
       const first = !this.messages.list(cid).some((m) => m.role === "user");
       if (this.config.optimistic) {
+        this.nonEmptyIds.add(cid);
         this.messages.add(user);
         this.messages.add({
           ...user,
@@ -312,6 +354,7 @@ export class ChatEngine {
       );
       this.notify();
       await this.run(payload, controller, send);
+      if (!controller.signal.aborted) this.nonEmptyIds.add(cid);
       if (first && !controller.signal.aborted) void this.nameConversation(user);
     } catch (e) {
       if (!controller.signal.aborted) {

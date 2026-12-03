@@ -74,5 +74,9 @@
   "titleRequired": "কথোপকথনের শিরোনাম লিখুন",
   "networkError": "অনুরোধ ব্যর্থ (HTTP {status})",
   "sheetError": "ওয়ার্কশিট পড়া যায়নি",
-  "canvasError": "ক্যানভাস উপলব্ধ নয়"
+  "canvasError": "ক্যানভাস উপলব্ধ নয়",
+  "searchConversations": "কথোপকথন খুঁজুন",
+  "noConversations": "কোনো কথোপকথন পাওয়া যায়নি",
+  "cancel": "বাতিল",
+  "save": "সংরক্ষণ"
 }

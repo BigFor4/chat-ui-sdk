@@ -9,6 +9,9 @@ export function createMockEngine(): ChatEngine {
         title,
         updatedAt: new Date().toISOString(),
       }),
+      selectConversation: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      },
       renameConversation: () => {},
       deleteConversation: () => {},
       send: async (payload, { signal, emit }) => {

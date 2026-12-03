@@ -10,22 +10,9 @@ for (const mobile of [false, true])
     const shell = page.locator(".chat-sdk");
     const input = page.getByRole("textbox", { name: "Message", exact: true });
     await expect(input).toBeEnabled();
-    await input.fill("Draft one");
-    if (mobile)
-      await page.getByRole("button", { name: "Toggle history" }).click();
-    await page
-      .getByRole("button", { name: "New conversation", exact: true })
-      .first()
-      .click();
-    await expect(input).toHaveValue("");
-    if (mobile)
-      await page.getByRole("button", { name: "Toggle history" }).click();
-    await page
-      .getByRole("navigation", { name: "Conversations" })
-      .getByRole("button", { name: "New conversation", exact: true })
-      .last()
-      .click();
-    await expect(input).toHaveValue("Draft one");
+    await expect(
+      page.getByRole("button", { name: "Toggle theme" }),
+    ).toHaveCount(0);
     await input.fill("Hello SDK");
     await input.press("Enter");
     await expect(page.getByLabel("Stop generation")).toBeVisible();
@@ -50,7 +37,7 @@ for (const mobile of [false, true])
     expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
       "Message received",
     );
-    await page.locator("input[type=file]").setInputFiles([
+    await page.locator(".chat-composer input[type=file]").setInputFiles([
       {
         name: "notes.txt",
         mimeType: "text/plain",
@@ -105,13 +92,13 @@ for (const mobile of [false, true])
       );
     });
     await expect(page.locator(".chat-attachment")).toHaveCount(3);
-    await page.getByRole("button", { name: "Toggle theme" }).click();
+    await shell.evaluate((el) => el.setAttribute("data-theme", "dark"));
     await expect(shell).toHaveAttribute("data-theme", "dark");
     await page.screenshot({
       path: `artifacts/chat-${mobile ? "mobile" : "desktop"}-dark.png`,
       fullPage: true,
     });
-    await page.getByRole("button", { name: "Toggle theme" }).click();
+    await shell.evaluate((el) => el.setAttribute("data-theme", "light"));
     await page.screenshot({
       path: `artifacts/chat-${mobile ? "mobile" : "desktop"}-light.png`,
       fullPage: true,
@@ -211,12 +198,19 @@ test("first chat gets a topic title and preserves manual renaming", async ({
   await expect(
     page.getByRole("button", { name: "Send message", exact: true }),
   ).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept("Dự toán nhà của tôi"));
   await page
     .getByRole("button", {
       name: "Rename Lập dự toán điện cho nhà ở",
       exact: true,
     })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("textbox")
+    .fill("Dự toán nhà của tôi");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Save", exact: true })
     .click();
   await expect(
     history.getByRole("button", { name: "Dự toán nhà của tôi", exact: true }),

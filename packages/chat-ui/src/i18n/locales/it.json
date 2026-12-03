@@ -74,5 +74,9 @@
   "titleRequired": "Inserisci un titolo per la conversazione",
   "networkError": "Richiesta non riuscita (HTTP {status})",
   "sheetError": "Impossibile leggere il foglio",
-  "canvasError": "Canvas non disponibile"
+  "canvasError": "Canvas non disponibile",
+  "searchConversations": "Cerca conversazioni",
+  "noConversations": "Nessuna conversazione trovata",
+  "cancel": "Annulla",
+  "save": "Salva"
 }

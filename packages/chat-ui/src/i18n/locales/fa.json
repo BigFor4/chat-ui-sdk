@@ -74,5 +74,9 @@
   "titleRequired": "عنوان گفتگو را وارد کنید",
   "networkError": "درخواست ناموفق (HTTP {status})",
   "sheetError": "کاربرگ خوانده نشد",
-  "canvasError": "بوم در دسترس نیست"
+  "canvasError": "بوم در دسترس نیست",
+  "searchConversations": "جستجوی گفتگوها",
+  "noConversations": "گفتگویی یافت نشد",
+  "cancel": "لغو",
+  "save": "ذخیره"
 }

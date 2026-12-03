@@ -74,5 +74,9 @@
   "titleRequired": "Geben Sie einen Titel ein",
   "networkError": "Anfrage fehlgeschlagen (HTTP {status})",
   "sheetError": "Arbeitsblatt kann nicht gelesen werden",
-  "canvasError": "Canvas ist nicht verfügbar"
+  "canvasError": "Canvas ist nicht verfügbar",
+  "searchConversations": "Chats suchen",
+  "noConversations": "Keine Chats gefunden",
+  "cancel": "Abbrechen",
+  "save": "Speichern"
 }

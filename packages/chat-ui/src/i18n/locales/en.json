@@ -74,5 +74,9 @@
   "titleRequired": "Enter a conversation title",
   "networkError": "Request failed (HTTP {status})",
   "sheetError": "Cannot read worksheet",
-  "canvasError": "Canvas is unavailable"
+  "canvasError": "Canvas is unavailable",
+  "searchConversations": "Search conversations",
+  "noConversations": "No conversations found",
+  "cancel": "Cancel",
+  "save": "Save"
 }

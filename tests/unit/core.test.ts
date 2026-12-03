@@ -136,6 +136,8 @@ describe("ChatEngine callbacks", () => {
     const e = createMockEngine();
     await e.initialize();
     const first = e.activeId;
+    e.draft.text = "Initial message";
+    await e.send();
     e.draft.text = "retained";
     await e.create();
     const second = e.activeId;
@@ -143,10 +145,9 @@ describe("ChatEngine callbacks", () => {
     await e.select(first);
     expect(e.draft.text).toBe("retained");
     await e.send();
-    expect(e.messages.list(first).map((m) => m.status)).toEqual([
-      "completed",
-      "completed",
-    ]);
+    expect(e.messages.list(first).map((m) => m.status)).toEqual(
+      Array(4).fill("completed"),
+    );
     await e.select(second);
     await e.select(first);
     expect(e.messages.list(first)[1].content).toContain("Message received");

@@ -32,7 +32,9 @@ export interface ChatMessage {
 export interface Conversation {
   id: string;
   title: string;
-  updatedAt: string;
+  updatedAt?: string;
+  /** Supply 0 for a known empty chat; omit for unloaded history. */
+  messageCount?: number;
 }
 export interface Page<T> {
   items: T[];
@@ -110,7 +112,9 @@ export interface ChatActions {
     | ChatMessage[]
     | Promise<void | ChatMessage | ChatMessage[]>;
   stop?: (conversationId: string) => void | Promise<void>;
-  selectConversation?: (conversationId: string) => void | Promise<void>;
+  selectConversation?: (
+    conversationId: string,
+  ) => void | ChatMessage[] | Promise<void | ChatMessage[]>;
   createConversation?: (title: string) => Conversation | Promise<Conversation>;
   renameConversation?: (id: string, title: string) => void | Promise<void>;
   deleteConversation?: (id: string) => void | Promise<void>;
@@ -146,6 +150,7 @@ export interface ChatConfig {
 export interface ChatColors {
   background: string;
   surface: string;
+  buttonText: string;
   text: string;
   muted: string;
   border: string;

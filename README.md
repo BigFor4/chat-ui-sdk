@@ -18,7 +18,7 @@ npm run pack:sdk
 The standalone playground offers in-memory callbacks and host-data JSON preview. Developer controls exist only in that playground. Imported widgets render chat without a configuration header.
 
 ```sh
-npm install ./artifacts/sdk-chat-ui-0.3.0.tgz
+npm install ./artifacts/sdk-chat-ui-0.3.1.tgz
 # For a React app, also install your chosen React / React DOM versions.
 ```
 
@@ -174,7 +174,7 @@ Copy uses Clipboard API with a temporary-textarea fallback and reports permissio
 
 All 20 requested keys are supported: en, zh-CN, es, hi, ar, fr, bn, pt, ru, ur, id, de, ja, ha, tr, ko, it, fa, th, vi. Arabic/Urdu/Persian use RTL. Per-project dictionary overrides fall back to built-ins. React props update live; Vue examples include watchers; native consumers use widget properties or updateOptions. Ordinary JS variables are not globally observed.
 
-Branding includes name/logo/logoAlt, assistantName/avatar, userName, welcome title/description, footerText/sidebarText and showFooter. Appearance supports background, surface, text, muted, border, primary, primarySoft and error palettes; colors applies to both themes and light/dark override it. Font, border radius and sidebar width are configurable. Branding changes preserve drafts/messages and keep existing conversation topics.
+Branding includes name/logo/logoAlt, assistantName/avatar, userName, welcome title/description, footerText/sidebarText and showFooter. Appearance supports background, surface, text, muted, border, primary, primarySoft, buttonText and error palettes; colors applies to both themes and light/dark override it. Font, border radius and sidebar width are configurable. Branding changes preserve drafts/messages and keep existing conversation topics.
 
 ## Security and migration from 0.2
 
@@ -187,3 +187,10 @@ Markdown and DOCX HTML are sanitized; unsafe links/HTML are not executed. Appear
 See examples/ for React, Vanilla, Vue 2/3, Nuxt 2/3 and Next App/Pages recipes. Nuxt 2's build.transpile includes `@sdk/chat-ui`, and physical entry aliases support Webpack 4. `p0323` installs the tarball in package.json/yarn.lock and imports it directly; there are no SDK bundles under static/ and no developer control header. Its project settings live in configs/chatSdk.js.
 
 Unit/browser tests include rejected connection options, data/history snapshots, callback failures/cancellation/retry, zero SDK service calls, attachment loader boundaries, 20 locales, branding, paste/copy, and document previews. See COMPATIBILITY.md and REPORT.md for actual results. Apache-2.0 attribution and third-party notices are included.
+
+
+History can be supplied as a lightweight `[{ id, title }]` array in `data.conversations`; timestamps are optional. No message bodies are required for the sidebar. Filtering by title and ellipsis are built in. `actions.selectConversation(id)` runs only when a row is selected. Await the application's load and return `ChatMessage[]`, or update `data.activeConversationId` and `data.messages` from the application. The widget displays a spinner and disables composition while the callback is pending. When returning immediately and loading outside the callback, set `data.loading` until the messages arrive. Ignore stale requests in the application if it applies its own asynchronous snapshots.
+
+New conversation and rename use accessible dialogs. An existing empty conversation is reused, and concurrent create requests are guarded. Supply `messageCount: 0` when a known empty chat is supplied without messages; omit it for unloaded history. Draft text alone does not count as a sent message.
+
+The sidebar toggle lives inside the sidebar and collapses it to an icon rail on desktop and mobile. Theme is controlled through code and color tokens; no theme toggle is rendered. The playground has logo file upload and separate color/hex inputs for the background, sidebar/cards, buttons, selection, text and borders. It has no data-source or JSON-data editor. All appearance changes apply immediately without resetting chat.

@@ -74,5 +74,9 @@
   "titleRequired": "बातचीत का शीर्षक दर्ज करें",
   "networkError": "अनुरोध विफल (HTTP {status})",
   "sheetError": "वर्कशीट पढ़ी नहीं जा सकी",
-  "canvasError": "कैनवस उपलब्ध नहीं है"
+  "canvasError": "कैनवस उपलब्ध नहीं है",
+  "searchConversations": "बातचीत खोजें",
+  "noConversations": "कोई बातचीत नहीं मिली",
+  "cancel": "रद्द करें",
+  "save": "सहेजें"
 }

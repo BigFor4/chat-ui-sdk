@@ -59,9 +59,11 @@ for (const mobile of [false, true])
     await page.screenshot({
       path: `artifacts/branding-green-${mobile ? "mobile" : "desktop"}.png`,
     });
-    await page
-      .getByRole("button", { name: "Toggle theme", exact: true })
-      .click();
+    await page.evaluate(async () => {
+      await (
+        document.querySelector("chat-widget") as ChatWidgetElementApi
+      ).updateOptions({ theme: "dark" });
+    });
     expect(
       await page
         .locator(".chat-sdk")

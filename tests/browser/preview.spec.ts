@@ -12,7 +12,7 @@ for (const mobile of [false, true])
       page.getByRole("textbox", { name: "Message", exact: true }),
     ).toBeEnabled();
     await page
-      .locator("input[type=file]")
+      .locator(".chat-composer input[type=file]")
       .setInputFiles(
         ["sample.docx", "sample.xlsx", "sample.pdf"].map((file) =>
           resolve("tests/fixtures", file),
@@ -68,7 +68,7 @@ for (const mobile of [false, true])
     await page
       .getByRole("button", { name: "Close preview", exact: true })
       .click();
-    await page.locator("input[type=file]").setInputFiles({
+    await page.locator(".chat-composer input[type=file]").setInputFiles({
       name: "notes.txt",
       mimeType: "text/plain",
       buffer: Buffer.from(
@@ -139,7 +139,7 @@ test("image paste, unsupported and broken file previews", async ({ page }) => {
   await page
     .getByRole("button", { name: "Close preview", exact: true })
     .click();
-  await page.locator("input[type=file]").setInputFiles({
+  await page.locator(".chat-composer input[type=file]").setInputFiles({
     name: "legacy.xls",
     mimeType: "application/vnd.ms-excel",
     buffer: Buffer.from("legacy"),
@@ -153,7 +153,7 @@ test("image paste, unsupported and broken file previews", async ({ page }) => {
   await page
     .getByRole("button", { name: "Close preview", exact: true })
     .click();
-  await page.locator("input[type=file]").setInputFiles({
+  await page.locator(".chat-composer input[type=file]").setInputFiles({
     name: "broken.docx",
     mimeType:
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

@@ -1,6 +1,7 @@
 import type { AppearanceConfig, BrandingConfig } from "../types";
 import { element, safeUrl } from "./dom";
 const colorProperties = {
+  buttonText: "--chat-button-text",
   background: "--chat-bg",
   surface: "--chat-surface",
   text: "--chat-text",
@@ -47,14 +48,14 @@ export function applyAppearance(
 }
 export function validateBranding(branding: BrandingConfig = {}): void {
   for (const url of [branding.logoUrl, branding.assistantAvatarUrl])
-    if (url && !safeUrl(url))
+    if (url && !safeUrl(url, true))
       throw new Error("Logo URL must be http(s) or a relative asset path");
 }
 export function brandMark(
   branding: BrandingConfig = {},
   className = "chat-brand-logo",
 ): HTMLElement {
-  const url = safeUrl(branding.logoUrl);
+  const url = safeUrl(branding.logoUrl, true);
   if (!url) return element("span", className, "✳");
   const img = element("img", className);
   img.src = url;

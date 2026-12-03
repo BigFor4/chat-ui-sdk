@@ -74,5 +74,9 @@
   "titleRequired": "请输入对话标题",
   "networkError": "请求失败（HTTP {status}）",
   "sheetError": "无法读取工作表",
-  "canvasError": "画布不可用"
+  "canvasError": "画布不可用",
+  "searchConversations": "搜索对话",
+  "noConversations": "未找到对话",
+  "cancel": "取消",
+  "save": "保存"
 }

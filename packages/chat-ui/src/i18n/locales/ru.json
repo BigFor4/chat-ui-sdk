@@ -74,5 +74,9 @@
   "titleRequired": "Введите название разговора",
   "networkError": "Ошибка запроса (HTTP {status})",
   "sheetError": "Не удалось прочитать лист",
-  "canvasError": "Canvas недоступен"
+  "canvasError": "Canvas недоступен",
+  "searchConversations": "Поиск чатов",
+  "noConversations": "Чаты не найдены",
+  "cancel": "Отмена",
+  "save": "Сохранить"
 }

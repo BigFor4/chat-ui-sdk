@@ -74,5 +74,9 @@
   "titleRequired": "Masukkan judul percakapan",
   "networkError": "Permintaan gagal (HTTP {status})",
   "sheetError": "Tidak dapat membaca lembar kerja",
-  "canvasError": "Canvas tidak tersedia"
+  "canvasError": "Canvas tidak tersedia",
+  "searchConversations": "Cari percakapan",
+  "noConversations": "Percakapan tidak ditemukan",
+  "cancel": "Batal",
+  "save": "Simpan"
 }

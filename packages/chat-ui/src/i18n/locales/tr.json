@@ -74,5 +74,9 @@
   "titleRequired": "Sohbet başlığı girin",
   "networkError": "İstek başarısız (HTTP {status})",
   "sheetError": "Çalışma sayfası okunamadı",
-  "canvasError": "Tuval kullanılamıyor"
+  "canvasError": "Tuval kullanılamıyor",
+  "searchConversations": "Sohbet ara",
+  "noConversations": "Sohbet bulunamadı",
+  "cancel": "İptal",
+  "save": "Kaydet"
 }

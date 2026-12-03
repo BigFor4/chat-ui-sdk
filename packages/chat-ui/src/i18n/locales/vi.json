@@ -74,5 +74,9 @@
   "titleRequired": "Hãy nhập tên cuộc trò chuyện",
   "networkError": "Yêu cầu thất bại (HTTP {status})",
   "sheetError": "Không thể đọc trang tính",
-  "canvasError": "Không thể sử dụng canvas"
+  "canvasError": "Không thể sử dụng canvas",
+  "searchConversations": "Tìm cuộc trò chuyện",
+  "noConversations": "Không tìm thấy cuộc trò chuyện",
+  "cancel": "Hủy",
+  "save": "Lưu"
 }

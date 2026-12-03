@@ -1,6 +1,6 @@
 {
   "name": "@sdk/chat-ui",
-  "version": "0.3.1",
+  "version": "0.3.6",
   "description": "Data-driven chat UI with host-owned state and callbacks; no service credentials or connections",
   "type": "module",
   "license": "Apache-2.0",

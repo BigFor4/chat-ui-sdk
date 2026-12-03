@@ -78,5 +78,7 @@
   "searchConversations": "Chats suchen",
   "noConversations": "Keine Chats gefunden",
   "cancel": "Abbrechen",
-  "save": "Speichern"
+  "save": "Speichern",
+  "confirm": "Löschen",
+  "confirmDelete": "Möchtest du „{name}“ wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden."
 }

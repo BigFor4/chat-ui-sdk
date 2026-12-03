@@ -78,5 +78,7 @@
   "searchConversations": "ค้นหาการสนทนา",
   "noConversations": "ไม่พบการสนทนา",
   "cancel": "ยกเลิก",
-  "save": "บันทึก"
+  "save": "บันทึก",
+  "confirm": "ลบ",
+  "confirmDelete": "ต้องการลบ “{name}” หรือไม่ การดำเนินการนี้ไม่สามารถย้อนกลับได้"
 }

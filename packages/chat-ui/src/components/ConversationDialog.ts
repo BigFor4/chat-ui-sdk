@@ -69,3 +69,65 @@ export function conversationDialog(
   input.focus();
   input.select();
 }
+
+/** Match the host application's confirmation dialogs and keep destructive actions explicit. */
+export function confirmDialog(
+  shell: HTMLElement,
+  t: Translate,
+  title: string,
+  message: string,
+  confirmLabel: string,
+  submit: () => Promise<void>,
+): void {
+  if (shell.querySelector(".chat-conversation-dialog")) return;
+  const root = shell.getRootNode();
+  const previous =
+    root instanceof ShadowRoot ? root.activeElement : document.activeElement;
+  const dialog = element(
+    "dialog",
+    "chat-conversation-dialog chat-confirm-dialog",
+  );
+  dialog.setAttribute("aria-label", title);
+  const form = element("form");
+  form.append(
+    element("h2", "", title),
+    element("p", "chat-confirm-message", message),
+  );
+  const error = element("p", "chat-error");
+  error.setAttribute("role", "alert");
+  const actions = element("div", "chat-dialog-actions");
+  const cancel = button(t("cancel"), () => close());
+  const confirm = element("button", "chat-button chat-danger", confirmLabel);
+  confirm.type = "submit";
+  actions.append(cancel, confirm);
+  form.append(error, actions);
+  dialog.append(form);
+  function close() {
+    dialog.close();
+    dialog.remove();
+    if (previous instanceof HTMLElement && previous.isConnected)
+      previous.focus();
+  }
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    close();
+  });
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    confirm.disabled = true;
+    cancel.disabled = true;
+    void submit()
+      .then(close)
+      .catch((reason) => {
+        error.textContent =
+          reason instanceof Error ? reason.message : t("unknownError");
+      })
+      .finally(() => {
+        confirm.disabled = false;
+        cancel.disabled = false;
+      });
+  };
+  shell.append(dialog);
+  dialog.showModal();
+  cancel.focus();
+}

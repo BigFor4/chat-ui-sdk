@@ -78,5 +78,7 @@
   "searchConversations": "البحث في المحادثات",
   "noConversations": "لم يتم العثور على محادثات",
   "cancel": "إلغاء",
-  "save": "حفظ"
+  "save": "حفظ",
+  "confirm": "حذف",
+  "confirmDelete": "هل تريد بالتأكيد حذف “{name}”؟ لا يمكن التراجع عن هذا الإجراء."
 }

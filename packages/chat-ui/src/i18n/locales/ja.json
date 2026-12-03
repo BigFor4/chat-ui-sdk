@@ -78,5 +78,7 @@
   "searchConversations": "会話を検索",
   "noConversations": "会話が見つかりません",
   "cancel": "キャンセル",
-  "save": "保存"
+  "save": "保存",
+  "confirm": "削除",
+  "confirmDelete": "「{name}」を削除しますか？この操作は取り消せません。"
 }

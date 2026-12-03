@@ -78,5 +78,7 @@
   "searchConversations": "Tìm cuộc trò chuyện",
   "noConversations": "Không tìm thấy cuộc trò chuyện",
   "cancel": "Hủy",
-  "save": "Lưu"
+  "save": "Lưu",
+  "confirm": "Xóa",
+  "confirmDelete": "Bạn có chắc muốn xóa cuộc trò chuyện “{name}” không? Thao tác này không thể hoàn tác."
 }

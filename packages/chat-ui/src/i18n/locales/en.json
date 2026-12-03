@@ -78,5 +78,7 @@
   "searchConversations": "Search conversations",
   "noConversations": "No conversations found",
   "cancel": "Cancel",
-  "save": "Save"
+  "save": "Save",
+  "confirm": "Delete",
+  "confirmDelete": "Are you sure you want to delete “{name}”? This action cannot be undone."
 }

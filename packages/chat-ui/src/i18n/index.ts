@@ -46,6 +46,8 @@ export type TranslationKey =
   | "noConversations"
   | "cancel"
   | "save"
+  | "confirm"
+  | "confirmDelete"
   | "newConversation"
   | "conversations"
   | "toggleHistory"

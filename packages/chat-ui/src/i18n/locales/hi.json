@@ -78,5 +78,7 @@
   "searchConversations": "बातचीत खोजें",
   "noConversations": "कोई बातचीत नहीं मिली",
   "cancel": "रद्द करें",
-  "save": "सहेजें"
+  "save": "सहेजें",
+  "confirm": "मिटाएं",
+  "confirmDelete": "क्या आप वाकई “{name}” मिटाना चाहते हैं? इसे वापस नहीं किया जा सकता।"
 }

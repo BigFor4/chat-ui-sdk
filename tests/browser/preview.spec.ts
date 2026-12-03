@@ -103,6 +103,7 @@ for (const mobile of [false, true])
       .click();
   });
 test("image paste, unsupported and broken file previews", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   const input = page.getByRole("textbox", { name: "Message", exact: true });
   await expect(input).toBeEnabled();
@@ -132,6 +133,49 @@ test("image paste, unsupported and broken file previews", async ({ page }) => {
   await page
     .getByRole("button", { name: "Preview clipboard.png", exact: true })
     .click();
+  const imageChip = page
+    .locator(".chat-attachment")
+    .filter({ hasText: "clipboard.png" });
+  await expect(imageChip.getByText("clipboard.png", { exact: true })).toHaveCSS(
+    "text-overflow",
+    "ellipsis",
+  );
+  await expect(
+    imageChip.getByRole("button", { name: "Remove clipboard.png" }),
+  ).toBeVisible();
+  expect(
+    await imageChip
+      .getByRole("button", { name: "Remove clipboard.png" })
+      .evaluate((button) => {
+        const parent = button.closest(".chat-attachment");
+        return !!parent && parent.contains(button);
+      }),
+  ).toBe(true);
+  await expect(imageChip).not.toContainText("Ready to upload");
+  const longName = "Connecting_Esti_Mate_to_Claude_API_Proposal.pdf";
+  await page.locator(".chat-composer input[type=file]").setInputFiles({
+    name: longName,
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4"),
+  });
+  const longChip = page
+    .locator(".chat-attachment")
+    .filter({ hasText: longName });
+  const filename = longChip.locator(".chat-attachment-name");
+  await expect(filename).toHaveAttribute("title", longName);
+  await expect(filename).toHaveCSS("text-overflow", "ellipsis");
+  const removeButton = longChip.getByRole("button", {
+    name: `Remove ${longName}`,
+  });
+  await expect(removeButton).toBeVisible();
+  const [chipBox, removeBox] = await Promise.all([
+    longChip.boundingBox(),
+    removeButton.boundingBox(),
+  ]);
+  expect(chipBox && removeBox).toBeTruthy();
+  expect(removeBox!.x + removeBox!.width).toBeLessThanOrEqual(
+    chipBox!.x + chipBox!.width,
+  );
   await expect(
     page.getByRole("dialog").getByRole("img", { name: "clipboard.png" }),
   ).toBeVisible();

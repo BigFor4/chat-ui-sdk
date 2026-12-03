@@ -18,7 +18,7 @@ npm run pack:sdk
 The standalone playground offers in-memory callbacks and host-data JSON preview. Developer controls exist only in that playground. Imported widgets render chat without a configuration header.
 
 ```sh
-npm install ./artifacts/sdk-chat-ui-0.3.1.tgz
+npm install ./artifacts/sdk-chat-ui-0.3.6.tgz
 # For a React app, also install your chosen React / React DOM versions.
 ```
 
@@ -193,4 +193,10 @@ History can be supplied as a lightweight `[{ id, title }]` array in `data.conver
 
 New conversation and rename use accessible dialogs. An existing empty conversation is reused, and concurrent create requests are guarded. Supply `messageCount: 0` when a known empty chat is supplied without messages; omit it for unloaded history. Draft text alone does not count as a sent message.
 
-The sidebar toggle lives inside the sidebar and collapses it to an icon rail on desktop and mobile. Theme is controlled through code and color tokens; no theme toggle is rendered. The playground has logo file upload and separate color/hex inputs for the background, sidebar/cards, buttons, selection, text and borders. It has no data-source or JSON-data editor. All appearance changes apply immediately without resetting chat.
+The sidebar toggle lives inside the sidebar and collapses it to an icon rail on desktop and mobile. Theme is controlled through code and color tokens; no theme toggle is rendered. The playground has logo file upload and separate color controls for primary, background, sidebar/cards and borders. It has no data-source or JSON-data editor. All appearance changes apply immediately without resetting chat.
+
+The appearance config provides separate primary, background, sidebar/surface, border, text, muted, error and button foreground colors. Changing the chat background only affects the message workspace; sidebar controls use the surface color. Defaults follow the Esti-mate FE palette (`#313b47` primary, white background, `#f7fafc` sidebar and `#e2e8f0` borders). The playground lets you tune primary, background, sidebar and border independently.
+
+History deletion opens a confirmation dialog that follows the host button colors and spacing. Sidebar new-chat controls use the sidebar surface color, while the message background is configured independently.
+
+The default palette matches Esti-mate FE: primary `#313b47`, white workspace, `#f7fafc` sidebar and `#e2e8f0` border. Set `appearance.colors.border` separately. The workspace background does not recolor sidebar buttons. Edit/delete row controls have no outline, and deletion asks for confirmation.

@@ -3,32 +3,21 @@ import { createRoot } from "react-dom/client";
 import { atom, useAtom } from "jotai";
 import { languages, type LanguageCode } from "../../packages/chat-ui/src/i18n";
 import { ChatWidget } from "../../packages/chat-ui/src/react";
-import type { ChatColors } from "../../packages/chat-ui/src/types";
 import { createMockEngine } from "./mock";
 import "./playground.scss";
 const languageAtom = atom<LanguageCode>("en");
-const initialColors: ChatColors = {
-  primary: "#5965dc",
-  primarySoft: "#eef0ff",
+const initialColors = {
+  primary: "#313b47",
   background: "#ffffff",
-  surface: "#f6f7f9",
-  text: "#242735",
-  muted: "#7a7e8b",
-  border: "#e8e9ef",
-  error: "#be3144",
-  buttonText: "#ffffff",
+  surface: "#f7fafc",
+  border: "#e2e8f0",
 };
-const colorLabels: Record<keyof ChatColors, string> = {
-  primary: "Primary color",
-  primarySoft: "Selection color",
+const colorLabels = {
+  primary: "Text color",
   background: "Chat background",
   surface: "Sidebar / cards",
-  text: "Text color",
-  muted: "Secondary text",
   border: "Border color",
-  error: "Error color",
-  buttonText: "Button text",
-};
+} as const;
 function ColorCode({
   value,
   label,
@@ -64,7 +53,15 @@ function App() {
     () => ({ name: chatName, logoUrl }),
     [chatName, logoUrl],
   );
-  const appearance = useMemo(() => ({ colors }), [colors]);
+  const appearance = useMemo(
+    () => ({
+      colors: {
+        ...colors,
+        primarySoft: colors.primary + "18",
+      },
+    }),
+    [colors],
+  );
   useEffect(() => {
     void engine.initialize();
     return () => engine.dispose();
@@ -137,28 +134,30 @@ function App() {
                 </>
               )}
             </div>
-            {(Object.keys(initialColors) as (keyof ChatColors)[]).map((key) => (
-              <label key={key}>
-                {colorLabels[key]}
-                <span className="color-field">
-                  <input
-                    aria-label={colorLabels[key]}
-                    type="color"
-                    value={colors[key]}
-                    onChange={(e) =>
-                      setColors((old) => ({ ...old, [key]: e.target.value }))
-                    }
-                  />
-                  <ColorCode
-                    label={colorLabels[key]}
-                    value={colors[key]}
-                    onChange={(value) =>
-                      setColors((old) => ({ ...old, [key]: value }))
-                    }
-                  />
-                </span>
-              </label>
-            ))}
+            {(Object.keys(initialColors) as (keyof typeof initialColors)[]).map(
+              (key) => (
+                <label key={key}>
+                  {colorLabels[key]}
+                  <span className="color-field">
+                    <input
+                      aria-label={colorLabels[key]}
+                      type="color"
+                      value={colors[key]}
+                      onChange={(e) =>
+                        setColors((old) => ({ ...old, [key]: e.target.value }))
+                      }
+                    />
+                    <ColorCode
+                      label={colorLabels[key]}
+                      value={colors[key]}
+                      onChange={(value) =>
+                        setColors((old) => ({ ...old, [key]: value }))
+                      }
+                    />
+                  </span>
+                </label>
+              ),
+            )}
           </div>
           <p>
             Changes apply immediately. These controls belong to the playground

@@ -78,5 +78,7 @@
   "searchConversations": "Cari percakapan",
   "noConversations": "Percakapan tidak ditemukan",
   "cancel": "Batal",
-  "save": "Simpan"
+  "save": "Simpan",
+  "confirm": "Hapus",
+  "confirmDelete": "Yakin ingin menghapus “{name}”? Tindakan ini tidak dapat dibatalkan."
 }

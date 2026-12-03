@@ -78,5 +78,7 @@
   "searchConversations": "Nemo tattaunawa",
   "noConversations": "Ba a sami tattaunawa ba",
   "cancel": "Soke",
-  "save": "Ajiye"
+  "save": "Ajiye",
+  "confirm": "Share",
+  "confirmDelete": "Kana son share “{name}” da gaske? Ba za a iya mayar da wannan aikin ba."
 }

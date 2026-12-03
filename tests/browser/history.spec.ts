@@ -29,7 +29,7 @@ for (const mobile of [false, true])
       .click();
     await expect(page.locator(".chat-history-row")).toHaveCount(1);
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await toggle.click();
+    if (!mobile) await toggle.click();
     await expect(page.locator(".chat-sidebar")).toHaveCSS(
       "width",
       mobile ? "54px" : "64px",
@@ -48,8 +48,8 @@ for (const mobile of [false, true])
         optimistic: false,
         data: {
           conversations: [
-            { id: "a", title },
-            { id: "b", title: "Budget planning" },
+            { id: "a", title, messageCount: 1 },
+            { id: "b", title: "Budget planning", messageCount: 1 },
           ],
           activeConversationId: "a",
           messages: [],
@@ -62,6 +62,17 @@ for (const mobile of [false, true])
               messages: [],
             };
             return { id: "new", title };
+          },
+          renameConversation: async (id, title) => {
+            const current = widget.data ?? {};
+            widget.data = {
+              ...current,
+              conversations: current.conversations?.map((conversation) =>
+                conversation.id === id
+                  ? { ...conversation, title }
+                  : conversation,
+              ),
+            };
           },
           selectConversation: async (cid) => {
             await new Promise((r) => setTimeout(r, 500));
@@ -87,6 +98,7 @@ for (const mobile of [false, true])
       await longButton.evaluate((el) => el.scrollWidth > el.clientWidth),
     ).toBe(true);
     await expect(longButton).toHaveCSS("text-overflow", "ellipsis");
+    await expect(longButton).toHaveAttribute("title", long);
     const search = page.getByRole("searchbox", {
       name: "Search conversations",
     });
@@ -98,11 +110,16 @@ for (const mobile of [false, true])
     await expect(page.locator(".chat-history-loading")).toBeVisible();
     await expect(page.getByRole("log")).toContainText("Loaded b");
     if (mobile) await toggle.click();
+    await search.fill("");
     await page
       .getByRole("button", { name: "New conversation", exact: true })
       .click();
+    if (mobile) await toggle.click();
+    await expect(page.locator(".chat-history-row")).toHaveCount(1);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByRole("button", { name: /Rename New conversation/ }).click();
     const dialog = page.getByRole("dialog", {
-      name: "New conversation",
+      name: "Conversation title",
       exact: true,
     });
     await expect(dialog).toBeVisible();
@@ -145,9 +162,12 @@ test("playground uploads logo and updates all interface colors live", async ({
     .fill("#223149");
   await page
     .getByRole("textbox", { name: "Text color code", exact: true })
-    .fill("#eff4ff");
+    .fill("#16a085");
   await page
-    .getByRole("textbox", { name: "Primary color code", exact: true })
+    .getByRole("textbox", { name: "Border color code", exact: true })
+    .fill("#d5deea");
+  await page
+    .getByRole("textbox", { name: "Text color code", exact: true })
     .fill("#16a085");
   await expect(page.locator(".chat-sdk")).toHaveCSS(
     "background-color",
@@ -158,12 +178,35 @@ test("playground uploads logo and updates all interface colors live", async ({
     "rgb(34, 49, 73)",
   );
   await expect(page.locator(".chat-send")).toHaveCSS(
-    "background-color",
+    "color",
     "rgb(22, 160, 133)",
+  );
+  await expect(page.locator(".chat-send")).toHaveCSS(
+    "border-color",
+    "rgb(213, 222, 234)",
+  );
+  await expect(page.locator(".chat-history-toggle")).toHaveCSS(
+    "color",
+    "rgb(22, 160, 133)",
+  );
+  await expect(page.locator(".chat-history-toggle")).toHaveCSS(
+    "border-color",
+    "rgb(213, 222, 234)",
+  );
+  const uploadButton = page.locator(".chat-toolbar > .chat-button").first();
+  await expect(uploadButton).toHaveCSS("color", "rgb(22, 160, 133)");
+  await expect(uploadButton).toHaveCSS("border-color", "rgb(213, 222, 234)");
+  await expect(page.locator(".chat-new-conversation")).toHaveCSS(
+    "border-color",
+    "rgb(213, 222, 234)",
   );
   await expect(page.locator(".chat-sdk")).toHaveCSS(
     "color",
-    "rgb(239, 244, 255)",
+    "rgb(22, 160, 133)",
+  );
+  await expect(page.locator(".chat-sdk")).toHaveCSS(
+    "border-color",
+    "rgb(213, 222, 234)",
   );
   await expect(
     page.getByRole("textbox", { name: "Message", exact: true }),

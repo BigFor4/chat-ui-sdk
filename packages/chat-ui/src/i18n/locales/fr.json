@@ -78,5 +78,7 @@
   "searchConversations": "Rechercher des conversations",
   "noConversations": "Aucune conversation trouvée",
   "cancel": "Annuler",
-  "save": "Enregistrer"
+  "save": "Enregistrer",
+  "confirm": "Supprimer",
+  "confirmDelete": "Voulez-vous vraiment supprimer « {name} » ? Cette action est irréversible."
 }

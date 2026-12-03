@@ -78,5 +78,7 @@
   "searchConversations": "Pesquisar conversas",
   "noConversations": "Nenhuma conversa encontrada",
   "cancel": "Cancelar",
-  "save": "Salvar"
+  "save": "Salvar",
+  "confirm": "Excluir",
+  "confirmDelete": "Tem certeza de que deseja excluir “{name}”? Esta ação não pode ser desfeita."
 }

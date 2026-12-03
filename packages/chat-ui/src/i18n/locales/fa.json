@@ -78,5 +78,7 @@
   "searchConversations": "جستجوی گفتگوها",
   "noConversations": "گفتگویی یافت نشد",
   "cancel": "لغو",
-  "save": "ذخیره"
+  "save": "ذخیره",
+  "confirm": "حذف",
+  "confirmDelete": "آیا مطمئنید می‌خواهید «{name}» را حذف کنید؟ این کار برگشت‌پذیر نیست."
 }

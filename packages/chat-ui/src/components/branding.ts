@@ -40,6 +40,16 @@ export function applyAppearance(
         colorProperties[key as keyof typeof colorProperties],
         value,
       );
+  if (colors.primary) {
+    shell.style.setProperty("--chat-text", colors.primary);
+    const surface =
+      colors.background ??
+      (shell.dataset.theme === "dark" ? "#191b23" : "#ffffff");
+    shell.style.setProperty(
+      "--chat-muted",
+      `color-mix(in srgb, ${colors.primary} 58%, ${surface})`,
+    );
+  }
   if (appearance.fontFamily) shell.style.fontFamily = appearance.fontFamily;
   if (appearance.borderRadius)
     shell.style.borderRadius = appearance.borderRadius;

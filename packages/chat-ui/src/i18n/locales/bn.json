@@ -78,5 +78,7 @@
   "searchConversations": "কথোপকথন খুঁজুন",
   "noConversations": "কোনো কথোপকথন পাওয়া যায়নি",
   "cancel": "বাতিল",
-  "save": "সংরক্ষণ"
+  "save": "সংরক্ষণ",
+  "confirm": "মুছুন",
+  "confirmDelete": "আপনি কি “{name}” মুছতে চান? এই কাজটি ফেরানো যাবে না।"
 }

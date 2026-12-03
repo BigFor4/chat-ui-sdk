@@ -78,5 +78,7 @@
   "searchConversations": "Sohbet ara",
   "noConversations": "Sohbet bulunamadı",
   "cancel": "İptal",
-  "save": "Kaydet"
+  "save": "Kaydet",
+  "confirm": "Sil",
+  "confirmDelete": "“{name}” sohbetini silmek istiyor musunuz? Bu işlem geri alınamaz."
 }

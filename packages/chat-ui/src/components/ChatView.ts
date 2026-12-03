@@ -14,7 +14,7 @@ import { errorText } from "../core/EventEmitter";
 import { ClipboardManager } from "../core/ClipboardManager";
 import { element, button, safeUrl } from "./dom";
 import { AttachmentViewer } from "./preview/AttachmentViewer";
-import { conversationDialog } from "./ConversationDialog";
+import { confirmDialog, conversationDialog } from "./ConversationDialog";
 import { messageItem } from "./MessageItem";
 import css from "../styles/chat.scss?inline";
 interface ViewState {
@@ -105,23 +105,9 @@ function createChatView(
   const createButton = button(
     t("newConversation"),
     () => {
-      if (engine.emptyConversationId) {
-        run(() => engine.create());
-        return;
-      }
-      conversationDialog(
-        shell,
-        t,
-        t("newConversation"),
-        t("newConversation"),
-        async (title) => {
-          await engine.create(
-            title === t("newConversation") ? "New conversation" : title,
-          );
-          if (matchMedia("(max-width: 700px)").matches)
-            shell.classList.remove("chat-history-open");
-        },
-      );
+      run(() => engine.create());
+      if (matchMedia("(max-width: 700px)").matches)
+        shell.classList.remove("chat-history-open");
     },
     `＋  ${t("newConversation")}`,
   );
@@ -140,6 +126,27 @@ function createChatView(
     "⌕",
   );
   searchButton.classList.add("chat-search-button");
+  const searchIcon = document.createElementNS(
+    "http://www.w3.org/2000/svg",
+    "svg",
+  );
+  searchIcon.setAttribute("viewBox", "0 0 24 24");
+  searchIcon.setAttribute("aria-hidden", "true");
+  searchIcon.classList.add("chat-search-icon");
+  const searchPath = document.createElementNS(
+    "http://www.w3.org/2000/svg",
+    "path",
+  );
+  searchPath.setAttribute(
+    "d",
+    "m20 20-4.2-4.2m1.7-5.3a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
+  );
+  searchPath.setAttribute("fill", "none");
+  searchPath.setAttribute("stroke", "currentColor");
+  searchPath.setAttribute("stroke-width", "1.8");
+  searchPath.setAttribute("stroke-linecap", "round");
+  searchIcon.append(searchPath);
+  searchButton.replaceChildren(searchIcon);
   sidebar.append(
     sidebarTop,
     createButton,
@@ -301,13 +308,13 @@ function createChatView(
           "div",
           `chat-history-row ${conversation.id === engine.activeId ? "is-active" : ""}`,
         );
-        row.append(
-          button(displayTitle(conversation.title), () => {
-            if (matchMedia("(max-width: 700px)").matches)
-              shell.classList.remove("chat-history-open");
-            run(() => engine.select(conversation.id));
-          }),
-        );
+        const historyTitle = button(displayTitle(conversation.title), () => {
+          if (matchMedia("(max-width: 700px)").matches)
+            shell.classList.remove("chat-history-open");
+          run(() => engine.select(conversation.id));
+        });
+        historyTitle.title = conversation.title;
+        row.append(historyTitle);
         row.append(
           button(
             t("rename", { name: displayTitle(conversation.title) }),
@@ -327,7 +334,15 @@ function createChatView(
           ),
           button(
             t("delete", { name: displayTitle(conversation.title) }),
-            () => run(() => engine.delete(conversation.id)),
+            () =>
+              confirmDialog(
+                shell,
+                t,
+                t("delete", { name: displayTitle(conversation.title) }),
+                t("confirmDelete", { name: displayTitle(conversation.title) }),
+                t("confirm"),
+                async () => engine.delete(conversation.id),
+              ),
             "×",
           ),
         );
@@ -363,6 +378,7 @@ function createChatView(
         : (options.title ??
           options.branding?.name ??
           displayTitle(conversationTitle ?? t("workspace")));
+    heading.title = conversationTitle ?? heading.textContent;
     const messages = engine.messages.list(engine.activeId);
     const signature = JSON.stringify([
       engine.activeId,
@@ -445,6 +461,9 @@ function createChatView(
           viewer.open(attachment),
         );
         open.classList.add("chat-attachment-open");
+        open.title = attachment.error
+          ? `${attachment.name} — ${attachment.error}`
+          : attachment.name;
         open.textContent = "";
         const url = safeUrl(attachment.previewUrl, true);
         if (url) {
@@ -453,13 +472,18 @@ function createChatView(
           img.alt = attachment.name;
           open.prepend(img);
         }
-        open.append(
-          element(
-            "span",
-            "",
-            `${attachment.name} · ${attachment.status === "pending" ? t("readyUpload") : attachment.status === "failed" ? attachment.error : `${Math.round(attachment.progress)}%`}`,
-          ),
+        if (attachment.status === "uploading") {
+          const spinner = element("span", "chat-upload-spinner");
+          spinner.setAttribute("aria-hidden", "true");
+          open.append(spinner);
+        }
+        const filename = element(
+          "span",
+          "chat-attachment-name",
+          attachment.name,
         );
+        filename.title = open.title;
+        open.append(filename);
         preview.append(open);
         if (attachment.status === "failed")
           preview.append(

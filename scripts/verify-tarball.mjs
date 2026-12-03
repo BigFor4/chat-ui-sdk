@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { build } from "esbuild";
 import { chromium } from "@playwright/test";
-const tarball = resolve("artifacts/sdk-chat-ui-0.3.1.tgz");
+const tarball = resolve("artifacts/sdk-chat-ui-0.3.6.tgz");
 const browser = await chromium.launch({
   executablePath: "/usr/bin/google-chrome",
   args: ["--no-sandbox"],

@@ -78,5 +78,7 @@
   "searchConversations": "搜索对话",
   "noConversations": "未找到对话",
   "cancel": "取消",
-  "save": "保存"
+  "save": "保存",
+  "confirm": "删除",
+  "confirmDelete": "确定删除“{name}”吗？此操作无法撤销。"
 }

@@ -78,5 +78,7 @@
   "searchConversations": "Поиск чатов",
   "noConversations": "Чаты не найдены",
   "cancel": "Отмена",
-  "save": "Сохранить"
+  "save": "Сохранить",
+  "confirm": "Удалить",
+  "confirmDelete": "Удалить «{name}»? Это действие нельзя отменить."
 }

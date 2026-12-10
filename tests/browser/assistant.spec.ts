@@ -802,3 +802,50 @@ test("header supports host auto-sizing, route replacement, fixed sizing and proj
     .click();
   await expect(page.locator(".panel header")).toHaveCSS("height", "44px");
 });
+
+test("read-only executor rejects every mutating action even on an allowed route", async ({
+  page,
+}) => {
+  await ready(page);
+  const result = await page.evaluate(async () => {
+    window.assistant.options.agent!.readOnly = true;
+    const id = window.inspector
+      .snapshot()
+      .elements.find((e) => e.name === "Project name")!.id;
+    const errors: string[] = [];
+    for (const name of [
+      "click",
+      "type",
+      "select",
+      "check",
+      "press_key",
+      "navigate",
+      "hover",
+      "open_modal",
+      "close_modal",
+    ]) {
+      try {
+        await window.execute(name, {
+          id,
+          text: "Changed",
+          path: "/home",
+          key: "Enter",
+        });
+      } catch (error) {
+        errors.push((error as Error).message);
+      }
+    }
+    const snapshot = await window.execute("read_page", {});
+    return {
+      errors,
+      snapshot,
+      value: (document.querySelector("#react input") as HTMLInputElement).value,
+    };
+  });
+  expect(result.errors).toHaveLength(9);
+  expect(result.errors.every((message) => message.includes("read-only"))).toBe(
+    true,
+  );
+  expect(result.value).not.toBe("Changed");
+  expect(result.snapshot).toBeTruthy();
+});

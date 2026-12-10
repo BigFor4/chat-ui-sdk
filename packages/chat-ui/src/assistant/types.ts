@@ -5,6 +5,7 @@ export interface AssistantMessage {
   status: "streaming" | "completed" | "interrupted" | "failed";
   createdAt: string;
   actions?: string[];
+  attachments?: import("../types").Attachment[];
 }
 export interface AssistantConversation {
   id: string;
@@ -15,6 +16,7 @@ export interface AssistantConversation {
 }
 export interface AgentOptions {
   enabled?: boolean;
+  readOnly?: boolean;
   maxSteps?: number;
   toolTimeout?: number;
   requireConfirmation?: string[];
@@ -31,6 +33,11 @@ export interface AssistantOptions {
   launcher?: { storageKey?: string };
   /** Width of the dock on desktop. Drag its separator to resize. */
   width?: number;
+  resizable?: boolean;
+  minWidth?: number;
+  maxWidth?: number;
+  widthStorageKey?: string;
+  documents?: boolean;
   header?: {
     height?: number | "auto";
     hostSelector?: string;

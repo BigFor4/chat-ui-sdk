@@ -100,7 +100,7 @@ textarea:focus-visible {
   --hover: #35414d;
   border-color: #424e5b;
 }
-.panel header {
+.panel > header {
   display: flex;
   align-items: center;
   padding: 12px;
@@ -121,7 +121,7 @@ textarea:focus-visible {
   font-weight: 600;
   white-space: nowrap;
 }
-.panel header button {
+.panel > header button {
   font-size: 19px;
   width: 32px;
   padding: 5px;
@@ -359,7 +359,7 @@ details {
   border-right: 1px solid #e2e8f0;
   box-shadow: 4px 0 16px #313b471a;
 }
-.panel header {
+.panel > header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(3, 32px);
   gap: 2px;
@@ -406,7 +406,7 @@ details {
   --hover: var(--assistant-hover, #edf2f7);
   border-color: var(--assistant-border, #e2e8f0);
 }
-.panel header,
+.panel > header,
 form,
 .markdown pre {
   border-color: var(--assistant-border, #e2e8f0);
@@ -447,7 +447,7 @@ form,
   -webkit-user-drag: none;
 }
 
-.panel header {
+.panel > header {
   height: var(--assistant-header-height, 64px);
   min-height: var(--assistant-header-height, 64px);
   flex-shrink: 0;
@@ -461,7 +461,7 @@ form,
   top: var(--assistant-header-height, 64px);
 }
 .panel[data-chrome="true"] {
-  header,
+  > header,
   .history {
     --text: var(--assistant-chrome-text);
     --muted: var(--assistant-chrome-muted);
@@ -475,7 +475,7 @@ form,
     color: var(--assistant-chrome-text);
     border-color: var(--assistant-chrome-border);
   }
-  header button {
+  > header button {
     color: inherit;
   }
   .history input {
@@ -489,4 +489,57 @@ form,
     background: var(--assistant-chrome-active-bg);
     color: var(--assistant-chrome-active-text);
   }
+}
+
+.usage-label,
+.document-list {
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.usage-label {
+  padding: 0 14px;
+}
+.document-list:not(:empty) {
+  padding: 6px 0;
+}
+.dock-separator {
+  right: 0;
+  width: 8px;
+}
+
+.assistant-view {
+  flex-direction: column;
+}
+.assistant-view .chat-message {
+  width: 100%;
+  max-width: 100%;
+  margin: 0 0 16px;
+  padding: 12px;
+  box-sizing: border-box;
+}
+.assistant-view .chat-message-meta {
+  gap: 6px;
+  font-size: 10px;
+}
+.assistant-view .chat-message-actions {
+  flex-wrap: wrap;
+}
+.assistant-view .chat-markdown {
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.assistant-view .chat-usage {
+  flex-shrink: 0;
+  margin: 4px 12px;
+}
+.document-list {
+  max-height: 64px;
+  overflow: auto;
+}
+.composer-controls small {
+  flex: 1;
+  min-width: 0;
 }

@@ -38,3 +38,17 @@ export function safeUrl(
   }
   return;
 }
+
+/** Native top-layer popovers stay inside the viewport, including in narrow sidebars. */
+export function openAnchoredPopover(
+  popup: HTMLElement,
+  anchor: HTMLElement,
+  width = 300,
+) {
+  popup.style.width = `${Math.min(width, innerWidth - 24)}px`;
+  if (!popup.matches(":popover-open")) popup.showPopover();
+  const rect = anchor.getBoundingClientRect(),
+    size = popup.getBoundingClientRect();
+  popup.style.left = `${Math.max(12, Math.min(innerWidth - size.width - 12, rect.left))}px`;
+  popup.style.top = `${Math.max(12, Math.min(innerHeight - size.height - 12, rect.bottom + 8 + size.height <= innerHeight - 12 ? rect.bottom + 8 : rect.top - size.height - 8))}px`;
+}

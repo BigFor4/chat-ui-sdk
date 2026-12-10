@@ -13,6 +13,8 @@ export type AssistantStreamEvent =
   | { type: "text_delta"; text: string }
   | { type: "tool_request"; runId: string; tool: ToolRequest }
   | { type: "message_end"; status: "completed" | "interrupted" }
+  | { type: "activity"; name: string }
+  | { type: "usage"; usage: NonNullable<import("../types").ChatData["usage"]> }
   | { type: "error"; message: string };
 
 /** SSE framing is independent of fetch chunk boundaries, UTF-8 and CR/LF splits. */

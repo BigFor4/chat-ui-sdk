@@ -171,6 +171,8 @@ export class ActionExecutor {
     if (!this.options.agent?.enabled) throw new Error("UI agent is disabled");
     if (!routeAllowed(location.pathname, this.options.agent))
       throw new Error("Current route is blocked");
+    if (this.options.agent?.readOnly && tool.name !== "read_page")
+      throw new Error("This assistant is read-only");
     const a = tool.input;
     if (tool.name === "ask_user_confirmation")
       return {

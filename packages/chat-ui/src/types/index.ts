@@ -30,6 +30,7 @@ export interface ChatMessage {
   error?: string;
 }
 export interface Conversation {
+  transient?: boolean;
   id: string;
   title: string;
   updatedAt?: string;
@@ -81,6 +82,25 @@ export type ChatEvent =
     };
 /** Host-owned view data. Messages are supplied for their conversation IDs. */
 export interface ChatData {
+  files?: Attachment[];
+  usage?: {
+    alert: number | null;
+    policy?: {
+      monthlyTokens: number;
+      messagesPerHour: number;
+      monthlyUsd?: number | null;
+    };
+    user?: { tokens: number };
+    company?: { usd: number };
+    messages?: { used: number; limit: number; resetsAt: string };
+    window?: {
+      usedTokens: number;
+      remainingTokens: number;
+      limit: number;
+      hours: number;
+      resetsAt: string | null;
+    };
+  };
   conversations?: Conversation[];
   messages?: ChatMessage[];
   activeConversationId?: string;
@@ -95,6 +115,9 @@ export interface MessageActionContext {
   emit: (event: ChatEvent) => void;
 }
 export interface ChatActions {
+  backToHome?: () => void | Promise<void>;
+  logout?: () => Promise<void>;
+  refreshUsage?: () => Promise<void>;
   send?: (
     payload: SendMessagePayload,
     context: MessageActionContext,

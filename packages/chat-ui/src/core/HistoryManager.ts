@@ -57,7 +57,7 @@ export class HistoryManager {
   async create(title = "New conversation"): Promise<Conversation> {
     const version = this.providerVersion;
     const item = await this.provider.create(title);
-    if (!this.controlled && version === this.providerVersion)
+    if (!item.transient && !this.controlled && version === this.providerVersion)
       this.items = [item, ...this.items];
     return item;
   }

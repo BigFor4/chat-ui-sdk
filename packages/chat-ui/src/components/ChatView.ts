@@ -1,3 +1,4 @@
+import { openAnchoredPopover } from "./dom";
 import { ChatEngine } from "../core/ChatEngine";
 import { assertDataOnly } from "../core/dataOnly";
 import { translateError } from "../i18n";
@@ -15,6 +16,7 @@ import { ClipboardManager } from "../core/ClipboardManager";
 import { element, button, safeUrl } from "./dom";
 import { AttachmentViewer } from "./preview/AttachmentViewer";
 import { confirmDialog, conversationDialog } from "./ConversationDialog";
+import { renderUsageMeter } from "./UsageMeter";
 import { messageItem } from "./MessageItem";
 import css from "../styles/chat.scss?inline";
 interface ViewState {
@@ -147,6 +149,7 @@ function createChatView(
   searchPath.setAttribute("stroke-linecap", "round");
   searchIcon.append(searchPath);
   searchButton.replaceChildren(searchIcon);
+  const sidebarFooter = element("div", "chat-sidebar-footer");
   sidebar.append(
     sidebarTop,
     createButton,
@@ -154,11 +157,7 @@ function createChatView(
     search,
     element("div", "chat-section-label", t("conversations")),
     history,
-    element(
-      "div",
-      "chat-sidebar-footer",
-      options.branding?.sidebarText ?? t("sidebarFooter"),
-    ),
+    sidebarFooter,
   );
   const main = element("main", "chat-main"),
     header = element("header", "chat-header");
@@ -274,12 +273,130 @@ function createChatView(
     options.branding?.footerText ?? t("footer"),
   );
   footer.hidden = options.branding?.showFooter === false;
-  main.append(header, list, status, composer, footer);
+  const quota = element("div", "chat-usage");
+  const filesPane = element("details", "chat-conversation-files");
+  let filesSignature = "";
+  sidebarFooter.append(quota);
+  if (engine.config.actions?.logout || engine.config.actions?.backToHome) {
+    sidebarFooter.classList.add("chat-account-footer");
+    const menu = element("div", "chat-usage-popover chat-account-menu");
+    menu.popover = "auto";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "Account");
+    menu.id = "chat-account-" + crypto.randomUUID();
+    const account = button("Account menu", () => {
+      if (menu.matches(":popover-open")) menu.hidePopover();
+      else {
+        openAnchoredPopover(menu, account, 200);
+        menu.querySelector<HTMLButtonElement>("button")?.focus();
+      }
+    });
+    account.classList.add("chat-account-button");
+    account.replaceChildren(brandMark(options.branding, "chat-account-logo"));
+    account.title = options.branding?.userName || "Account";
+    account.setAttribute("aria-haspopup", "menu");
+    account.setAttribute("aria-controls", menu.id);
+    account.setAttribute("aria-expanded", "false");
+    menu.addEventListener("toggle", () =>
+      account.setAttribute(
+        "aria-expanded",
+        String(menu.matches(":popover-open")),
+      ),
+    );
+    if (engine.config.actions.backToHome) {
+      const home = button(
+        "Back to home",
+        () => {
+          menu.hidePopover();
+          run(async () => {
+            await engine.config.actions?.backToHome?.();
+          });
+        },
+        "Back to home",
+      );
+      home.setAttribute("role", "menuitem");
+      menu.append(home);
+    }
+    if (engine.config.actions.logout) {
+      const logout = button(
+        "Log out",
+        () => {
+          menu.hidePopover();
+          run(async () => {
+            logout.disabled = true;
+            try {
+              await engine.config.actions?.logout?.();
+            } finally {
+              logout.disabled = false;
+            }
+          });
+        },
+        "Log out",
+      );
+      logout.setAttribute("role", "menuitem");
+      menu.append(logout);
+    }
+    menu.onkeydown = (event) => {
+      const items = Array.from(
+        menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"),
+      );
+      const active =
+        menu.getRootNode() instanceof ShadowRoot
+          ? (menu.getRootNode() as ShadowRoot).activeElement
+          : document.activeElement;
+      if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+        event.preventDefault();
+        const index = items.indexOf(active as HTMLButtonElement);
+        items[
+          event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? items.length - 1
+              : (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) %
+                items.length
+        ]?.focus();
+      }
+    };
+    sidebarFooter.prepend(account);
+    sidebarFooter.append(menu);
+  } else
+    sidebarFooter.append(
+      element(
+        "span",
+        "chat-sidebar-footer-label",
+        options.branding?.sidebarText ?? t("sidebarFooter"),
+      ),
+    );
+
+  main.append(header, list, status, filesPane, composer, footer);
   shell.append(sidebar, main);
   let renderedMessages = "",
     renderedHistory = "",
     renderedAttachments = "";
   function render(): void {
+    renderUsageMeter(quota, engine.config.data?.usage, () => {
+      if (engine.config.actions?.refreshUsage)
+        run(engine.config.actions.refreshUsage);
+    });
+    const files = engine.config.data?.files ?? [];
+    const currentFiles = JSON.stringify(files);
+    if (currentFiles !== filesSignature) {
+      filesSignature = currentFiles;
+      filesPane.replaceChildren();
+      filesPane.hidden = !files.length;
+      filesPane.append(
+        element("summary", "", `Files in this chat (${files.length})`),
+      );
+      for (const file of files) {
+        const open = button(
+          t("preview", { name: file.name }),
+          () => viewer.open(file),
+          file.name,
+        );
+        open.classList.add("chat-file");
+        filesPane.append(open);
+      }
+    }
     connection.textContent = engine.busy ? `● ${t("generating")}` : "";
     createButton.disabled =
       !engine.config.actions?.createConversation || engine.creating;

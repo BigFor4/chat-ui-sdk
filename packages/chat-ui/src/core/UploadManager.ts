@@ -31,9 +31,11 @@ export class UploadManager {
     if (
       this.allowed.length &&
       !this.allowed.some((t) =>
-        t.endsWith("/*")
-          ? file.type.startsWith(t.slice(0, -1))
-          : t === file.type,
+        t.startsWith(".")
+          ? file.name.toLowerCase().endsWith(t.toLowerCase())
+          : t.endsWith("/*")
+            ? file.type.startsWith(t.slice(0, -1))
+            : t === file.type,
       )
     )
       throw new Error(`Unsupported file type: ${file.type || file.name}`);

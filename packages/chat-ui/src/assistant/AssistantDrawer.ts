@@ -1,7 +1,10 @@
 import { HeaderLayout } from "./HeaderLayout";
 import { LauncherPosition } from "./LauncherPosition";
-import { marked } from "marked";
-import DOMPurify from "dompurify";
+import { messageItem } from "../components/MessageItem";
+import { AttachmentViewer } from "../components/preview/AttachmentViewer";
+import { createTranslator } from "../i18n";
+import { applyAppearance } from "../components/branding";
+import chatCss from "../styles/chat.scss?inline";
 import css from "./assistant.scss?inline";
 import type {
   AssistantOptions,
@@ -34,6 +37,7 @@ export class AssistantDrawer {
   readonly input = el("textarea");
   readonly messages = el("div", "", "messages");
   readonly history = el("section", "", "history");
+  readonly usageLabel = el("div", "", "usage-label");
   readonly status = el("div", "", "status");
   readonly search = el("input");
   readonly historyRows = el("div");
@@ -41,6 +45,11 @@ export class AssistantDrawer {
   readonly sendButton: HTMLButtonElement;
   readonly stopButton: HTMLButtonElement;
   readonly launcher: HTMLButtonElement;
+  onRetry?: (id: string) => void;
+  private viewer?: AttachmentViewer;
+  onOpen?: () => void;
+  onAttach?: (file: File) => void;
+  readonly documentList = el("div", "", "document-list");
   onSend?: (text: string) => void;
   onStop?: () => void;
   onNew?: () => void;
@@ -71,11 +80,17 @@ export class AssistantDrawer {
   private abortLifetime = new AbortController();
   constructor(readonly options: AssistantOptions) {
     this.width = options.width ?? 360;
+    try {
+      const stored = Number(localStorage.getItem(this.widthKey));
+      if (stored >= 280 && stored <= 1200) this.width = stored;
+    } catch {
+      /* Storage may be blocked. */
+    }
     this.element.dataset.aiIgnore = "";
     this.element.dataset.aiAssistant = "";
     this.root = this.element.attachShadow({ mode: "open" });
     const style = el("style");
-    style.textContent = css;
+    style.textContent = chatCss + "\n" + css;
     this.launcher = btn("Open AI assistant", () => this.toggle(), "✦");
     this.launcher.className = "launcher";
     this.panel.dataset.mode = options.mode ?? "overlay";
@@ -117,6 +132,13 @@ export class AssistantDrawer {
     if (options.branding?.logoUrl) this.launcher.replaceChildren(logo());
     this.launcher.setAttribute("aria-expanded", "false");
     this.launcher.setAttribute("aria-controls", "ai-assistant-drawer");
+    this.panel.classList.add("chat-sdk", "assistant-view");
+    applyAppearance(this.panel, {
+      fontFamily: options.appearance?.fontFamily,
+      colors: options.appearance?.colors,
+      chrome: options.appearance?.chrome,
+    });
+    this.viewer = new AttachmentViewer(this.panel);
     this.panel.id = "ai-assistant-drawer";
     this.panel.setAttribute("role", "dialog");
     this.panel.setAttribute(
@@ -127,6 +149,7 @@ export class AssistantDrawer {
     const header = el("header");
     const brand = el("div", "", "brand");
     if (options.branding?.logoUrl) brand.append(logo());
+    brand.append(this.usageLabel);
     brand.append(el("strong", options.title ?? "Esti-mate Assistant"));
     header.append(
       brand,
@@ -171,7 +194,9 @@ export class AssistantDrawer {
       el("h2", "How can I help you today?"),
       el(
         "p",
-        "Find information, navigate your workspace, or get help with a form.",
+        options.agent?.readOnly
+          ? "Ask about Projects, Takeoffs, Tenders, or a PDF in this chat."
+          : "Find information, navigate your workspace, or get help with a form.",
       ),
     );
     this.messages.append(welcome);
@@ -198,19 +223,39 @@ export class AssistantDrawer {
       this.onSend(text);
     };
     const controls = el("div", "", "composer-controls");
+    if (options.documents) {
+      const picker = el("input");
+      picker.type = "file";
+      picker.accept =
+        ".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.csv,.json,.docx,.xlsx,.pptx";
+      picker.multiple = true;
+      picker.hidden = true;
+      picker.onchange = () => {
+        for (const file of Array.from(picker.files ?? []))
+          this.onAttach?.(file);
+        picker.value = "";
+      };
+      controls.append(
+        btn("Attach files", () => picker.click(), "+ File"),
+        picker,
+      );
+    }
     controls.append(
       el("small", "Enter to send · Shift+Enter for a new line"),
       this.stopButton,
       this.sendButton,
     );
-    form.append(this.input, controls);
+    form.append(this.documentList, this.input, controls);
     this.panel.append(header, this.history, this.messages, this.status, form);
     this.separator.tabIndex = 0;
     this.separator.setAttribute("role", "separator");
     this.separator.setAttribute("aria-label", "Resize assistant");
     this.separator.setAttribute("aria-orientation", "vertical");
     this.separator.setAttribute("aria-valuemin", "280");
-    this.separator.setAttribute("aria-valuemax", "560");
+    this.separator.setAttribute(
+      "aria-valuemax",
+      String(options.maxWidth ?? 900),
+    );
     this.separator.addEventListener("pointerdown", (event) => {
       this.dragStart = { x: event.clientX, width: this.width };
       this.separator.setPointerCapture(event.pointerId);
@@ -225,6 +270,7 @@ export class AssistantDrawer {
       }
     });
     this.separator.addEventListener("pointerup", () => {
+      this.saveWidth();
       this.dragStart = undefined;
     });
     this.separator.addEventListener("lostpointercapture", () => {
@@ -237,6 +283,7 @@ export class AssistantDrawer {
           this.width + (event.key === "ArrowRight" ? 16 : -16),
         );
         this.layout();
+        this.saveWidth();
       }
     });
     this.panel.append(this.separator);
@@ -273,9 +320,23 @@ export class AssistantDrawer {
           : "light"
         : this.options.theme;
   };
+  private get widthKey() {
+    return (
+      this.options.widthStorageKey ??
+      `chat-ui-sdk:drawer-width:${this.options.userId ?? "default"}`
+    );
+  }
+  private saveWidth() {
+    try {
+      localStorage.setItem(this.widthKey, String(this.width));
+    } catch {
+      /* Optional persistence. */
+    }
+  }
   private clampWidth(value: number) {
-    return Math.round(
-      Math.max(280, Math.min(value, 560, window.innerWidth - 360)),
+    return Math.max(
+      this.options.minWidth ?? 280,
+      Math.min(this.options.maxWidth ?? 900, window.innerWidth - 64, value),
     );
   }
   private layout = () => {
@@ -284,7 +345,8 @@ export class AssistantDrawer {
     const width = this.opened && docked ? this.width : 0;
     this.panel.style.setProperty("--dock-width", `${this.width}px`);
     this.separator.setAttribute("aria-valuenow", String(this.width));
-    this.separator.hidden = !docked;
+    this.separator.hidden =
+      !this.viewport.matches || this.options.resizable === false;
     if (this.target && this.options.mode === "push") {
       this.target.style.marginLeft = width ? `${width}px` : this.originalMargin;
       this.target.style.width = width
@@ -314,7 +376,12 @@ export class AssistantDrawer {
     }
   };
   private keydown = (event: KeyboardEvent) => {
-    if (!event.isTrusted || this.element.hidden) return;
+    if (
+      !event.isTrusted ||
+      this.element.hidden ||
+      this.viewer?.currentAttachment
+    )
+      return;
     const shortcut = (this.options.shortcut ?? "mod+k")
       .toLowerCase()
       .split("+");
@@ -333,6 +400,14 @@ export class AssistantDrawer {
       return;
     }
     if (!this.opened) return;
+    const usage = this.root.querySelector<HTMLElement>(
+      "[popover]:popover-open",
+    );
+    if (usage && event.key === "Escape") {
+      usage.hidePopover();
+      event.preventDefault();
+      return;
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       if (this.pendingConfirm) this.pendingConfirm(false);
@@ -375,12 +450,20 @@ export class AssistantDrawer {
       }
     }
   };
+  configurePreview(options: import("../types").FilePreviewOptions) {
+    this.viewer?.close();
+    this.viewer = new AttachmentViewer(this.panel, options);
+  }
+  previewAttachment(attachment: import("../types").Attachment) {
+    this.viewer?.open(attachment);
+  }
   open() {
     if (this.opened) return;
     this.previous = document.activeElement;
     while (this.previous?.shadowRoot?.activeElement)
       this.previous = this.previous.shadowRoot.activeElement;
     this.opened = true;
+    this.onOpen?.();
     this.panel.inert = false;
     this.panel.classList.add("open");
     this.launcher.setAttribute("aria-expanded", "true");
@@ -392,6 +475,10 @@ export class AssistantDrawer {
     else this.input.focus();
   }
   close() {
+    this.viewer?.close();
+    this.root
+      .querySelectorAll<HTMLElement>("[popover]:popover-open")
+      .forEach((node) => node.hidePopover());
     // Hiding the view does not settle confirmations or cancel the turn.
     this.opened = false;
     this.panel.classList.remove("open");
@@ -422,28 +509,28 @@ export class AssistantDrawer {
         btn("Load earlier messages", () => this.onEarlier?.()),
       );
     for (const message of items) {
-      const article = el("article", "", message.role);
-      article.dataset.messageId = message.id;
-      article.append(
-        el("small", message.role === "user" ? "You" : "Assistant"),
-      );
-      const body = el("div", "", "markdown");
-      body.innerHTML = DOMPurify.sanitize(
-        marked.parse(message.content, {
-          async: false,
-          gfm: true,
-          breaks: true,
-        }),
+      const article = messageItem(
         {
-          FORBID_TAGS: ["img", "style", "input", "form", "video", "audio"],
-          FORBID_ATTR: ["style"],
+          ...message,
+          conversationId: "",
+          status:
+            message.status === "interrupted" ? "cancelled" : message.status,
+          attachments: message.attachments ?? [],
         },
+        () => this.onRetry?.(message.id),
+        (error) => {
+          this.status.textContent =
+            error instanceof Error
+              ? error.message
+              : "Unable to complete action";
+        },
+        (attachment) => this.viewer?.open(attachment),
+        createTranslator("en"),
+        "en",
+        { assistantName: this.options.title ?? "Assistant" },
+        !this.busy,
       );
-      body.querySelectorAll("a").forEach((a) => {
-        a.target = "_blank";
-        a.rel = "noopener noreferrer";
-      });
-      article.append(body);
+      article.classList.add(message.role);
       if (message.actions?.length) {
         const log = el("details");
         log.append(el("summary", "Activity"));
@@ -549,6 +636,7 @@ export class AssistantDrawer {
     });
   }
   destroy() {
+    this.viewer?.close();
     this.onStop?.();
     this.launcherPosition.destroy();
     this.headerLayout.destroy();

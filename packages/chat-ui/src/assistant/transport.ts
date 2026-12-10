@@ -9,7 +9,8 @@ export class AssistantTransport {
       init.signal ?? undefined,
     );
     const headers = new Headers(init.headers);
-    headers.set("Content-Type", "application/json");
+    if (!(init.body instanceof FormData))
+      headers.set("Content-Type", "application/json");
     headers.set("X-AI-Request", "1");
     if (token) headers.set("Authorization", `Bearer ${token}`);
     const response = await fetch(path, {
@@ -85,6 +86,8 @@ export class AssistantTransport {
                 "tool_request",
                 "message_end",
                 "error",
+                "activity",
+                "usage",
               ].includes(event.type)
             )
               return;

@@ -397,7 +397,9 @@ function createChatView(
         filesPane.append(open);
       }
     }
-    connection.textContent = engine.busy ? `● ${t("generating")}` : "";
+    connection.textContent = engine.busy
+      ? `● ${engine.config.data?.progress || t("generating")}`
+      : "";
     createButton.disabled =
       !engine.config.actions?.createConversation || engine.creating;
     toggleHistory.setAttribute(

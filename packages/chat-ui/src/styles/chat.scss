@@ -162,6 +162,11 @@
     color: var(--chat-muted);
     font-size: 12px;
     white-space: nowrap;
+    // Progress notes can be long; the header keeps one line.
+    min-width: 0;
+    max-width: 40ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .chat-messages {
     flex: 1;

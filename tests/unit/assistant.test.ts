@@ -103,6 +103,125 @@ describe("fetch stream", () => {
     ).rejects.toThrow();
     expect(events).toEqual(["text_delta"]);
   });
+  const sse = (...events: object[]) =>
+    new Response(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(""), {
+      headers: { "Content-Type": "text/event-stream" },
+    });
+  const start = {
+    type: "message_start",
+    runId: "run-1",
+    messageId: "m-assistant",
+    conversationId: "c1",
+    seq: 1,
+  };
+  it("reattaches to the same run after a drop instead of sending the message again", async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        sse(start, { type: "text_delta", text: "Hel", seq: 2 }),
+      )
+      .mockResolvedValueOnce(
+        sse(
+          { type: "text_delta", text: "Hel", seq: 2 },
+          {
+            type: "tool_request",
+            runId: "run-1",
+            tool: { id: "t", name: "click", input: {} },
+            seq: 3,
+          },
+          { type: "text_delta", text: "lo", seq: 4 },
+          { type: "message_end", status: "completed", seq: 5 },
+        ),
+      );
+    vi.stubGlobal("fetch", fetcher);
+    const seen: string[] = [];
+    await new AssistantTransport(options).stream(
+      { content: "hi" },
+      new AbortController().signal,
+      (e, resumed) => {
+        seen.push(`${e.type}:${e.seq}:${resumed}`);
+      },
+    );
+    // The duplicate seq 2 is skipped; events after the drop are marked as resumed.
+    expect(seen).toEqual([
+      "message_start:1:false",
+      "text_delta:2:false",
+      "tool_request:3:true",
+      "text_delta:4:true",
+      "message_end:5:true",
+    ]);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const [url, init] = fetcher.mock.calls[1] as [string, RequestInit];
+    expect(url).toBe("/api/ai/runs/run-1/events?after=2");
+    expect(init.method).toBe("GET");
+  });
+  it("reports a run that is gone so the saved message can be reloaded", async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(sse(start))
+      .mockResolvedValueOnce(
+        new Response('{"message":"Run not found"}', { status: 404 }),
+      );
+    vi.stubGlobal("fetch", fetcher);
+    await expect(
+      new AssistantTransport(options).stream(
+        {},
+        new AbortController().signal,
+        () => {},
+      ),
+    ).rejects.toMatchObject({ runGone: true, interrupted: true });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+  it("does not reconnect after a server error event", async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValue(
+        sse(start, { type: "error", message: "Budget reached", seq: 2 }),
+      );
+    vi.stubGlobal("fetch", fetcher);
+    await expect(
+      new AssistantTransport(options).stream(
+        {},
+        new AbortController().signal,
+        () => {},
+      ),
+    ).rejects.toThrow("Budget reached");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it("follows a run started elsewhere from its first event", async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValue(
+        sse(
+          start,
+          { type: "progress", text: "Checking the tender", seq: 2 },
+          {
+            type: "conversation_title",
+            conversationId: "c1",
+            title: "Cable sizes",
+            seq: 3,
+          },
+          { type: "message_end", status: "completed", seq: 4 },
+        ),
+      );
+    vi.stubGlobal("fetch", fetcher);
+    const seen: string[] = [];
+    await new AssistantTransport(options).follow(
+      "run-1",
+      0,
+      new AbortController().signal,
+      (e) => {
+        seen.push(e.type);
+      },
+    );
+    expect(seen).toEqual([
+      "message_start",
+      "progress",
+      "conversation_title",
+      "message_end",
+    ]);
+    expect(fetcher.mock.calls[0][0]).toBe("/api/ai/runs/run-1/events?after=0");
+  });
   it("retries an initial network error a bounded number of times", async () => {
     const fetcher = vi.fn().mockRejectedValue(new TypeError("network"));
     vi.stubGlobal("fetch", fetcher);

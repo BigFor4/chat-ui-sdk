@@ -7,6 +7,8 @@ import { AssistantTransport } from "./transport";
 export interface HistoryPage<T> {
   items: T[];
   cursor?: string;
+  /** Set by the server while an answer in this conversation is still running (any tab). */
+  activeRun?: { id: string; messageId?: string };
 }
 export interface AssistantHistory {
   list(query?: string): Promise<AssistantConversation[]>;

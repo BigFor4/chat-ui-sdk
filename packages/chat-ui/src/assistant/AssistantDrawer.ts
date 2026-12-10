@@ -502,50 +502,74 @@ export class AssistantDrawer {
   renderMessages(items: AssistantMessage[], earlier = false) {
     const oldHeight = this.messages.scrollHeight,
       oldTop = this.messages.scrollTop;
+    // Activity logs the user opened stay open across redraws.
+    const open = new Set(
+      [...this.messages.querySelectorAll<HTMLElement>("[data-message-id]")]
+        .filter((node) => node.querySelector("details")?.open)
+        .map((node) => node.dataset.messageId),
+    );
     this.messages.replaceChildren();
     if (!items.length && !earlier) this.messages.append(this.welcome);
     if (earlier)
       this.messages.append(
         btn("Load earlier messages", () => this.onEarlier?.()),
       );
-    for (const message of items) {
-      const article = messageItem(
-        {
-          ...message,
-          conversationId: "",
-          status:
-            message.status === "interrupted" ? "cancelled" : message.status,
-          attachments: message.attachments ?? [],
-        },
-        () => this.onRetry?.(message.id),
-        (error) => {
-          this.status.textContent =
-            error instanceof Error
-              ? error.message
-              : "Unable to complete action";
-        },
-        (attachment) => this.viewer?.open(attachment),
-        createTranslator("en"),
-        "en",
-        { assistantName: this.options.title ?? "Assistant" },
-        !this.busy,
-      );
-      article.classList.add(message.role);
-      if (message.actions?.length) {
-        const log = el("details");
-        log.append(el("summary", "Activity"));
-        message.actions.forEach((action) => log.append(el("p", action)));
-        article.append(log);
-      }
-      if (message.status === "interrupted")
-        article.append(el("small", "Stopped · Response interrupted"));
-      if (message.status === "failed")
-        article.append(el("small", "Could not finish · You can try again"));
-      this.messages.append(article);
-    }
+    for (const message of items)
+      this.messages.append(this.messageNode(message, open.has(message.id)));
     if (oldHeight - oldTop - this.messages.clientHeight < 100 || !oldTop)
       this.messages.scrollTop = this.messages.scrollHeight;
     else this.messages.scrollTop = oldTop;
+  }
+  /** Redraws one message in place (the streaming one); false when it is not on screen. */
+  updateMessage(message: AssistantMessage) {
+    const node = [
+      ...this.messages.querySelectorAll<HTMLElement>("[data-message-id]"),
+    ].find((item) => item.dataset.messageId === message.id);
+    if (!node) return false;
+    const stick =
+      this.messages.scrollHeight -
+        this.messages.scrollTop -
+        this.messages.clientHeight <
+      100;
+    node.replaceWith(
+      this.messageNode(message, !!node.querySelector("details")?.open),
+    );
+    if (stick) this.messages.scrollTop = this.messages.scrollHeight;
+    return true;
+  }
+  private messageNode(message: AssistantMessage, logOpen: boolean) {
+    const article = messageItem(
+      {
+        ...message,
+        conversationId: "",
+        status: message.status === "interrupted" ? "cancelled" : message.status,
+        attachments: message.attachments ?? [],
+      },
+      () => this.onRetry?.(message.id),
+      (error) => {
+        this.status.textContent =
+          error instanceof Error ? error.message : "Unable to complete action";
+      },
+      (attachment) => this.viewer?.open(attachment),
+      createTranslator("en"),
+      "en",
+      { assistantName: this.options.title ?? "Assistant" },
+      !this.busy,
+    );
+    article.classList.add(message.role);
+    article.dataset.messageId = message.id;
+    if (message.actions?.length) {
+      const log = el("details");
+      log.open = logOpen;
+      log.append(el("summary", "Activity"));
+      message.actions.forEach((action) => log.append(el("p", action)));
+      article.append(log);
+    }
+    if (message.status === "interrupted")
+      article.append(el("small", "Stopped · Response interrupted"));
+    if (message.status === "failed")
+      article.append(el("small", "Could not finish · You can try again"));
+    return article;
   }
   scrollToEnd() {
     this.messages.scrollTop = this.messages.scrollHeight;

@@ -202,9 +202,11 @@ History deletion opens a confirmation dialog that follows the host button colors
 The default palette matches Esti-mate FE: primary `#313b47`, white workspace, `#f7fafc` sidebar and `#e2e8f0` border. Set `appearance.colors.border` separately. The workspace background does not recolor sidebar buttons. Edit/delete row controls have no outline, and deletion asks for confirmation.
 
 
-## Host UI assistant (v0.3.8)
+## Host UI assistant (v0.3.9)
 
-The current Esti-mate Nuxt application mounts this assistant through `plugins/ai-assistant.js` for signed-in users. Closing the drawer hides only the view: the stream and UI tools continue, and reopening shows current progress. Only Stop cancels the active turn; new chat or history switching requires stopping a running turn first. Pending confirmations remain pending when hidden and are shown again on reopen. Browser/page disposal and logout still release the authenticated session. It uses the existing `/api` proxy and HttpOnly signed session cookie. There is no separate demo route to enable. The original widget and data-only contract remain compatible.
+The current Esti-mate Nuxt application mounts this assistant through `plugins/ai-assistant.js` for signed-in users. Closing the drawer hides only the view: the stream and UI tools continue, and reopening shows current progress. Only Stop cancels the active turn; new chat or history switching requires stopping a running turn first.
+
+From v0.3.9 an answer belongs to the server run, not to the browser connection. Reloading or closing the page (`destroy()`) leaves the run going; if the connection drops, the stream reattaches with `GET /runs/:id/events?after=<last seq>` for up to 30 seconds instead of sending the message again. Opening a chat whose answer is still running (another tab, or after a reload) follows it read-only from `activeRun` in the messages page; such a tab never runs page actions, and switching chats only stops following. Stop still ends the run for every tab. Events `progress` (notes the model writes between reads), `status` (server preparation), `activity` with `phase` start/end and `ok`, and `conversation_title` are handled; `ChatData.progress` carries the current note for the full-page view. The streaming message redraws at most once per frame and host observers are notified about ten times a second. Pending confirmations remain pending when hidden and are shown again on reopen. Browser/page disposal and logout still release the authenticated session. It uses the existing `/api` proxy and HttpOnly signed session cookie. There is no separate demo route to enable. The original widget and data-only contract remain compatible.
 
 ```ts
 import { ChatUISDK } from "@sdk/chat-ui";

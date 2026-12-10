@@ -12,6 +12,7 @@ import type {
   AssistantMessage,
   AssistantConversation,
 } from "./types";
+import type { AssistantStreamEvent } from "./protocol";
 import { renderUsageMeter } from "../components/UsageMeter";
 import type { ChatActions, ChatData, Attachment } from "../types";
 export class AssistantController {
@@ -30,7 +31,13 @@ export class AssistantController {
   readonly executor: ActionExecutor;
   private lifetime = new AbortController();
   private turn?: AbortController;
+  /** Set while this tab follows a run it did not start (another tab, or before a reload). */
+  private attached?: AbortController;
   private runId?: string;
+  private progress?: string;
+  private liveMessage?: AssistantMessage;
+  private publishTimer?: ReturnType<typeof setTimeout>;
+  private lastPublish = 0;
   private active?: AssistantConversation;
   private conversations: AssistantConversation[] = [];
   private messages: AssistantMessage[] = [];
@@ -109,6 +116,7 @@ export class AssistantController {
           return;
         if (id === this.active?.id) {
           this.requireIdle();
+          this.detach();
           this.active = undefined;
           this.messages = [];
           this.render();
@@ -127,6 +135,7 @@ export class AssistantController {
         )
           return;
         this.requireIdle();
+        this.detach();
         await this.history.delete();
         this.active = undefined;
         this.messages = [];
@@ -208,6 +217,7 @@ export class AssistantController {
   private async select(id: string) {
     const version = ++this.selectionVersion;
     this.requireIdle();
+    this.detach();
     if (id !== this.active?.id) {
       this.documentItems = [];
       this.pendingAttachments = [];
@@ -220,11 +230,197 @@ export class AssistantController {
     this.messageCursor = page.cursor;
     this.render();
     this.drawer.scrollToEnd();
+    // An answer still running (sent from another tab, or before a reload) is followed live.
+    if (page.activeRun) this.attach(page.activeRun);
     await this.loadDocuments();
+  }
+  /** Follows a run this tab did not start. It never runs page actions and leaves when the user switches chats. */
+  private attach(run: { id: string; messageId?: string }) {
+    const message = this.messages.find(
+      (m) => m.id === run.messageId && m.role === "assistant",
+    );
+    if (!message || this.turn) return;
+    const controller = new AbortController(),
+      conversationId = this.active?.id;
+    this.attached = controller;
+    this.runId = run.id;
+    message.status = "streaming";
+    this.drawer.setBusy(true);
+    this.render();
+    this.task(async () => {
+      try {
+        await this.transport.follow(run.id, 0, controller.signal, (event) =>
+          this.apply(message, event, {
+            signal: controller.signal,
+            owner: false,
+            resumed: true,
+            steps: 0,
+          }),
+        );
+      } catch (error) {
+        if (message.status === "streaming") message.status = "interrupted";
+        if (controller.signal.aborted) return;
+        if ((error as { runGone?: boolean }).runGone)
+          return this.reload(conversationId);
+        throw error;
+      } finally {
+        if (this.attached === controller) {
+          this.attached = undefined;
+          this.runId = undefined;
+          if (!this.disposed) {
+            this.setProgress(undefined);
+            this.drawer.setBusy(!!this.turn || !!this.fileAbort);
+            this.render();
+            this.task(() => this.refresh());
+          }
+        }
+      }
+    });
+  }
+  private detach() {
+    if (!this.attached) return;
+    this.attached.abort(new DOMException("Detached", "AbortError"));
+    this.attached = undefined;
+    this.runId = undefined;
+    this.progress = undefined;
+    this.drawer.status.textContent = "";
+    this.drawer.setBusy(!!this.turn || !!this.fileAbort);
+  }
+  /** Shows the saved state of a conversation whose run is no longer streaming. */
+  private async reload(id = this.active?.id) {
+    if (!id || id !== this.active?.id) return;
+    const page = await this.history.messages(id);
+    if (id !== this.active?.id || this.disposed || this.turn) return;
+    this.messages = page.items;
+    this.messageCursor = page.cursor;
+    this.render();
+  }
+  /** Applies one run event to the streaming message; shared by the sending tab and tabs that follow the run. */
+  private async apply(
+    assistant: AssistantMessage,
+    event: AssistantStreamEvent,
+    live: {
+      signal: AbortSignal;
+      owner: boolean;
+      resumed: boolean;
+      steps: number;
+    },
+  ) {
+    this.emit(event);
+    switch (event.type) {
+      case "message_start":
+        this.runId = event.runId;
+        // A follower replays the run from its first event, so it rebuilds the text it already showed.
+        if (!live.owner) {
+          assistant.content = "";
+          assistant.actions = [];
+          this.renderLive(assistant);
+        }
+        break;
+      case "text_delta":
+        assistant.content += event.text;
+        if (this.progress) this.setProgress(undefined);
+        this.renderLive(assistant);
+        break;
+      case "activity":
+        if (event.phase === "start") this.setProgress("Reading: " + event.name);
+        else {
+          (assistant.actions ??= []).push(
+            event.name + (event.ok === false ? ": unavailable" : ": completed"),
+          );
+          if (!event.phase) this.setProgress("Reading: " + event.name);
+          this.renderLive(assistant);
+        }
+        break;
+      case "progress":
+      case "status":
+        this.setProgress(event.text);
+        break;
+      case "conversation_title":
+        for (const conversation of this.conversations)
+          if (conversation.id === event.conversationId)
+            conversation.title = event.title;
+        if (this.active?.id === event.conversationId)
+          this.active.title = event.title;
+        this.drawer.renderHistory(this.conversations, this.active?.id);
+        this.publishSoon();
+        break;
+      case "usage":
+        this.updateUsage(event.usage);
+        if (event.usage.alert)
+          this.emit({ type: "budget_alert", percent: event.usage.alert });
+        break;
+      case "message_end":
+        assistant.status = event.status;
+        break;
+      case "tool_request": {
+        // Page actions run only in the tab that sent the message, on its original stream.
+        if (!live.owner || live.resumed) return;
+        if (++live.steps > (this.options.agent?.maxSteps ?? 25))
+          throw new Error("AI reached the maximum number of tool steps");
+        let result: unknown;
+        try {
+          result = await this.executor.execute(event.tool, live.signal);
+        } catch (error) {
+          live.signal.throwIfAborted();
+          result = {
+            error: error instanceof Error ? error.message : "Tool failed",
+            snapshot: this.inspector.snapshot(),
+          };
+        }
+        live.signal.throwIfAborted();
+        await this.transport.json(
+          this.transport.runsPath(event.runId, "tool-results"),
+          {
+            method: "POST",
+            body: JSON.stringify({ toolUseId: event.tool.id, result }),
+            signal: live.signal,
+          },
+        );
+        break;
+      }
+    }
+  }
+  private setProgress(text?: string) {
+    this.progress = text;
+    this.drawer.status.textContent = text ?? "";
+    this.publishSoon();
+  }
+  /** Draws the streaming message at most once per frame, replacing only its own node. */
+  private renderLive(message: AssistantMessage) {
+    const scheduled = !!this.liveMessage;
+    this.liveMessage = message;
+    if (scheduled) return;
+    const draw = () => {
+      const live = this.liveMessage;
+      this.liveMessage = undefined;
+      if (this.disposed || !live) return;
+      if (!this.drawer.updateMessage(live))
+        this.drawer.renderMessages(this.messages, !!this.messageCursor);
+      this.publishSoon();
+    };
+    if (typeof requestAnimationFrame === "function" && !document.hidden)
+      requestAnimationFrame(draw);
+    else setTimeout(draw, 50);
+  }
+  /** Host observers get the streaming state about ten times a second, not once per token. */
+  private publishSoon() {
+    if (this.publishTimer || this.disposed) return;
+    this.publishTimer = setTimeout(
+      () => {
+        this.publishTimer = undefined;
+        this.publish();
+      },
+      Math.max(0, 100 - (Date.now() - this.lastPublish)),
+    );
   }
   private sending?: Promise<void>;
   private async send(text: string) {
     if (this.sending || this.disposed) return;
+    if (this.attached)
+      throw new Error(
+        "This chat is still answering. Wait for it to finish or press Stop.",
+      );
     this.sending = this.run(text);
     try {
       await this.sending;
@@ -240,7 +436,8 @@ export class AssistantController {
     this.drawer.status.textContent = "";
     this.viewError = undefined;
     const requestId = crypto.randomUUID();
-    let assistant: AssistantMessage | undefined;
+    let assistant: AssistantMessage | undefined,
+      reloadAfter = false;
     try {
       this.active ??= await this.history.create();
       controller.signal.throwIfAborted();
@@ -280,7 +477,12 @@ export class AssistantController {
           status: m.status === "streaming" ? "interrupted" : m.status,
         })),
       );
-      let steps = 0;
+      const live = {
+        signal: controller.signal,
+        owner: true,
+        resumed: false,
+        steps: 0,
+      };
       await this.transport.stream(
         {
           requestId,
@@ -295,50 +497,10 @@ export class AssistantController {
             : {}),
         },
         controller.signal,
-        async (event) => {
-          this.emit(event);
-          if (event.type === "activity") {
-            assistant!.actions!.push(event.name + ": completed");
-            this.drawer.status.textContent = "Reading: " + event.name;
-            this.render();
-          }
-          if (event.type === "usage") {
-            this.updateUsage(event.usage);
-            if (event.usage.alert)
-              this.emit({ type: "budget_alert", percent: event.usage.alert });
-          }
-          if (event.type === "message_start") this.runId = event.runId;
-          if (event.type === "text_delta") {
-            assistant!.content += event.text;
-            this.render();
-          }
-          if (event.type === "message_end") assistant!.status = event.status;
-          if (event.type === "tool_request") {
-            if (++steps > (this.options.agent?.maxSteps ?? 25))
-              throw new Error("AI reached the maximum number of tool steps");
-            let result: unknown;
-            try {
-              result = await this.executor.execute(
-                event.tool,
-                controller.signal,
-              );
-            } catch (error) {
-              controller.signal.throwIfAborted();
-              result = {
-                error: error instanceof Error ? error.message : "Tool failed",
-                snapshot: this.inspector.snapshot(),
-              };
-            }
-            controller.signal.throwIfAborted();
-            await this.transport.json(
-              this.runsEndpoint(event.runId, "tool-results"),
-              {
-                method: "POST",
-                body: JSON.stringify({ toolUseId: event.tool.id, result }),
-                signal: controller.signal,
-              },
-            );
-          }
+        (event, resumed) => {
+          // The step counter lives on `live`, so it is shared across reconnects.
+          live.resumed = resumed;
+          return this.apply(assistant!, event, live);
         },
       );
     } catch (error) {
@@ -350,10 +512,13 @@ export class AssistantController {
             error.interrupted)
             ? "interrupted"
             : "failed";
-      if (!controller.signal.aborted) throw error;
+      // The run ended while this tab was reconnecting; the saved message is the real answer.
+      if ((error as { runGone?: boolean }).runGone) reloadAfter = true;
+      else if (!controller.signal.aborted) throw error;
     } finally {
       if (assistant && assistant.status === "streaming")
         assistant.status = "interrupted";
+      this.progress = undefined;
       let saveError: unknown;
       try {
         if (this.active && !this.disposed)
@@ -370,6 +535,7 @@ export class AssistantController {
           ? "Stopped."
           : "";
         this.task(() => this.refresh());
+        if (reloadAfter) this.task(() => this.reload());
       }
       if (saveError && !this.disposed) {
         this.drawer.status.textContent =
@@ -378,22 +544,16 @@ export class AssistantController {
       }
     }
   }
-  private runsEndpoint(id: string, action: string) {
-    return (
-      this.options.endpoint.replace(/\/chat\/?$/, "") +
-      "/runs/" +
-      encodeURIComponent(id) +
-      "/" +
-      action
-    );
-  }
+  /** Stops the answer on the server too, whichever tab started it. */
   stop() {
+    const runId = this.runId;
     this.fileGeneration++;
     this.fileAbort?.abort(new DOMException("Stopped by user", "AbortError"));
     this.turn?.abort(new DOMException("Stopped by user", "AbortError"));
-    if (this.runId)
+    this.attached?.abort(new DOMException("Stopped by user", "AbortError"));
+    if (runId)
       void this.transport
-        .json(this.runsEndpoint(this.runId, "stop"), {
+        .json(this.transport.runsPath(runId, "stop"), {
           method: "POST",
           body: "{}",
           signal: AbortSignal.timeout(5000),
@@ -423,12 +583,16 @@ export class AssistantController {
       usage: this.usage,
       files: this.documentItems,
       messageCursor: this.messageCursor,
-      generating: !!this.turn || !!this.fileAbort,
+      generating: !!this.turn || !!this.fileAbort || !!this.attached,
+      progress: this.turn || this.attached ? this.progress : undefined,
       error: this.viewError,
     };
   }
   private publish() {
+    clearTimeout(this.publishTimer);
+    this.publishTimer = undefined;
     if (this.disposed) return;
+    this.lastPublish = Date.now();
     const data = this.data();
     for (const observer of this.observers) {
       try {
@@ -474,6 +638,7 @@ export class AssistantController {
   }
   private async createConversation() {
     this.requireIdle();
+    this.detach();
     this.active = undefined;
     this.viewError = undefined;
     this.messages = [];
@@ -647,6 +812,7 @@ export class AssistantController {
           return;
         await this.history.delete(id);
         if (this.active?.id === id) {
+          this.detach();
           this.active = undefined;
           this.messages = [];
         }
@@ -690,9 +856,14 @@ export class AssistantController {
   toggle() {
     this.drawer.toggle();
   }
+  /** Leaves the page: the answer keeps running on the server and is shown again on the next visit. */
   destroy() {
-    this.stop();
+    this.fileGeneration++;
+    this.fileAbort?.abort(new DOMException("Closed", "AbortError"));
+    this.turn?.abort(new DOMException("Closed", "AbortError"));
+    this.detach();
     this.disposed = true;
+    clearTimeout(this.publishTimer);
     this.lifetime.abort();
     this.drawer.destroy();
     this.observers.clear();

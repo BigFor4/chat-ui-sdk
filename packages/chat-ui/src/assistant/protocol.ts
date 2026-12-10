@@ -3,7 +3,8 @@ export interface ToolRequest {
   name: string;
   input: Record<string, unknown>;
 }
-export type AssistantStreamEvent =
+/** Every server event carries the run sequence number used to resume after a dropped connection. */
+export type AssistantStreamEvent = { seq?: number } & (
   | {
       type: "message_start";
       runId: string;
@@ -13,9 +14,22 @@ export type AssistantStreamEvent =
   | { type: "text_delta"; text: string }
   | { type: "tool_request"; runId: string; tool: ToolRequest }
   | { type: "message_end"; status: "completed" | "interrupted" }
-  | { type: "activity"; name: string }
+  /** A read starts (phase "start") and ends (phase "end", with ok); id pairs the two. */
+  | {
+      type: "activity";
+      name: string;
+      id?: string;
+      phase?: "start" | "end";
+      ok?: boolean;
+    }
+  /** A short note the model writes between reads. */
+  | { type: "progress"; text: string }
+  /** Server-side preparation, such as summarising earlier messages. */
+  | { type: "status"; text: string }
+  | { type: "conversation_title"; conversationId: string; title: string }
   | { type: "usage"; usage: NonNullable<import("../types").ChatData["usage"]> }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+);
 
 /** SSE framing is independent of fetch chunk boundaries, UTF-8 and CR/LF splits. */
 export class SSEParser {

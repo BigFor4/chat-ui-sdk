@@ -107,6 +107,8 @@ export interface ChatData {
   loading?: boolean;
   error?: string;
   generating?: boolean;
+  /** What the running answer is doing now (reading a file, a short note from the model). */
+  progress?: string;
   historyCursor?: string;
   messageCursor?: string;
 }

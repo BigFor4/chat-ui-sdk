@@ -1,6 +1,6 @@
 # Chat UI SDK
 
-A data-driven TypeScript chat UI, native Web Component and optional React adapter inspired by AionUi. **The application supplies messages/history and handles every service call. The SDK accepts no API keys, authentication headers, backend URLs, endpoints, sockets or webhook configuration.**
+A data-driven TypeScript chat UI, native Web Component and optional React adapter inspired by AionUi. **The original widget accepts host-owned data and callbacks. The optional `/assistant` entry adds a left drawer, fetch SSE transport, history and DOM tools. Provider API keys belong exclusively on the backend.**
 
 ## Install and run
 
@@ -200,3 +200,112 @@ The appearance config provides separate primary, background, sidebar/surface, bo
 History deletion opens a confirmation dialog that follows the host button colors and spacing. Sidebar new-chat controls use the sidebar surface color, while the message background is configured independently.
 
 The default palette matches Esti-mate FE: primary `#313b47`, white workspace, `#f7fafc` sidebar and `#e2e8f0` border. Set `appearance.colors.border` separately. The workspace background does not recolor sidebar buttons. Edit/delete row controls have no outline, and deletion asks for confirmation.
+
+
+## Host UI assistant (v0.3.8)
+
+The current Esti-mate Nuxt application mounts this assistant through `plugins/ai-assistant.js` for signed-in users. Closing the drawer hides only the view: the stream and UI tools continue, and reopening shows current progress. Only Stop cancels the active turn; new chat or history switching requires stopping a running turn first. Pending confirmations remain pending when hidden and are shown again on reopen. Browser/page disposal and logout still release the authenticated session. It uses the existing `/api` proxy and HttpOnly signed session cookie. There is no separate demo route to enable. The original widget and data-only contract remain compatible.
+
+```ts
+import { ChatUISDK } from "@sdk/chat-ui";
+const assistant = ChatUISDK.init({
+  endpoint: "/api/ai/chat",
+  credentials: "same-origin", // existing signed session cookie
+  position: "left",
+  mode: "overlay",           // display over the page without changing its layout
+  width: 360,                // desktop drawer width
+  theme: "light",            // match the host; light | dark | auto
+  branding: { logoUrl: "/EstimateLogo_Icon_Tennisball.png", logoAlt: "Esti-mate" },
+  appearance: { primary: "#313b47", accent: "#dbe120", fontFamily: "Poppins, sans-serif" },
+  shortcut: "mod+k",          // Ctrl on Windows/Linux, Cmd on macOS
+  storage: "server",         // or local, requiring a stable userId
+  agent: {
+    enabled: true,
+    maxSteps: 25,
+    toolTimeout: 15000,
+    requireConfirmation: ["[data-danger]", "button[type=submit]"],
+    ignoreSelectors: ["[data-ai-ignore]"],
+    routes: { allow: ["/*"], deny: ["/admin/*", "/esti-super/*", "/share/*"] },
+  },
+  navigate: path => router.push(path),
+  onEvent: event => console.debug(event.type),
+});
+// assistant.open(), close(), toggle(), stop(), destroy()
+```
+
+`getAuthToken` may return a string or Promise for hosts using Authorization. Esti-mate validates the same signed session token in either its cookie or Bearer header; this is not an Anthropic credential. Never put a provider key in this callback. `historyEndpoint` defaults to the chat endpoint's sibling `/conversations`. The run endpoints are siblings under `/runs`.
+
+The drawer includes new chat, grouped/searchable history, rename, pin, confirmed deletion and delete-all. One owner-scoped `isHistoryArray` metadata record supplies the full title list with no Load more button; selecting a title loads that chat's messages separately, with pagination for earlier messages. Titles use the first six words, avoiding an extra provider call. Enter sends, Shift+Enter inserts a newline; Stop cancels both stream and executor, including a pending confirmation. Responses render sanitized markdown and code blocks. History opens lazily; failed backend configuration is reported in the drawer.
+
+### Backend setup in this workspace
+
+The implementation lives in the existing Express backend: `src/routes/ai.routes.ts`, `src/service/ai/{provider,history,context,tools,sse}.ts`. `/api/ai` is registered in its normal route index, after cookie parsing and CORS. Set these variables **only in the backend environment**:
+
+```dotenv
+ANTHROPIC_API_KEY=your-server-only-key
+AI_MODEL=claude-sonnet-5-5
+AI_MAX_TOKENS=4096
+AI_MAX_STEPS=25
+AI_RETENTION_DAYS=30
+AI_CONTEXT_CHARS=32000
+# Optional: AI_SYSTEM_PROMPT adds project guidance after the mandatory safety prompt.
+# AI_HISTORY_STORE=memory is for ephemeral integration/testing; MongoDB is the default.
+```
+
+Run the existing backend and frontend commands. No new runtime dependency was added. The Mongo adapter uses the project's existing `steve_dev` connection and lazily creates `ai_history_indexes` and `ai_messages` (existing `ai_conversations` metadata is migrated on first access), owner indexes, unique message indexes and expiration TTL indexes. Every read/write includes the authenticated userId; request bodies cannot choose an owner. Active turns also hold a database lease to prevent concurrent writes to one conversation.
+
+`HistoryStore` is exported from the backend history module. Inject a replacement through `createAiRouter(store, model?)`; a memory implementation is included for tests. Frontend `storage:"local"` uses a user-scoped IndexedDB database and browser retention. In that mode the chat endpoint uses a transient memory store for each turn, takes bounded prior conversation text from the authenticated browser, and persists no chat to MongoDB. Browser storage is not a security boundary against someone with access to the same browser profile; sign out and clear history on shared computers.
+
+### Wire protocol
+
+Every request sends JSON, credentials and `X-AI-Request: 1` (a non-simple header required against cross-origin form submissions). Authentication and configured CORS remain mandatory. POST `/api/ai/chat` accepts `{requestId, conversationId, content, snapshot, agentEnabled, maxSteps}`. `requestId` is stable for the attempt; duplicate accepted requests return 409 instead of replaying tools.
+
+The response is `text/event-stream` over fetch/ReadableStream. Each frame is `data: <JSON>\n\n`; SSE `event:` fields and multiline data are supported by the parser. Heartbeat comments keep proxies active.
+
+| Event type | Fields / behavior |
+| --- | --- |
+| `message_start` | `runId`, `messageId`, `conversationId` |
+| `text_delta` | `text`; append to the current assistant message |
+| `tool_request` | `runId`, `tool:{id,name,input}`; execute once, in order |
+| `message_end` | `status:"completed"|"interrupted"` |
+| `error` | safe `message`; partial text remains visible and persisted |
+
+POST `/api/ai/runs/:runId/tool-results` with `{toolUseId,result:{ok?,error?,confirmed?,snapshot?}}` resumes the provider loop. The run owner and pending tool id must match; duplicates/stale results are rejected. POST `/runs/:runId/stop` cancels the server turn; disconnecting the SSE response also aborts it. Interrupted answers retain the received partial text. The client retries initial network failures twice, with bounded backoff; it never retries after receiving an event. A network failure with uncertain acceptance can return 409; reopen history to inspect the saved result instead of repeating an action.
+
+History endpoints: GET/POST/DELETE `/api/ai/conversations`, GET `/conversations/:id/messages?cursor=`, PATCH `/conversations/:id` (`title`, `pinned`), DELETE `/conversations/:id`. GET `/conversations?q=` returns `{isHistoryArray:[{id,title,pinned,createdAt,updatedAt}]}` for the authenticated user, without transcripts or list pagination. Search matches titles and message content but returns metadata only. Message pages contain 40 entries as `{items,cursor?}`. Metadata entries include ids because titles can repeat or change. MongoDB's 16 MB document limit applies to the per-user index; deployments needing extremely large retained title lists should replace `HistoryStore` with a different index strategy. Historical context uses a bounded recent window plus excerpts of older turns; this is approximate character budgeting, not a tokenizer or model-generated semantic summary.
+
+### Tools and security
+
+Supported tools: `read_page`, `click(id)`, `type(id,text,{clear,submit})`, `select(id,value)`, `check(id,checked)`, `press_key(key,id?)`, `scroll(id?,direction)`, `hover(id)`, `navigate(path)`, `wait_for({id?,text?,state?},timeout)`, `open_modal(id)`, `close_modal(id)`, `ask_user_confirmation(message)`.
+
+Snapshots contain path (no URL query/hash), title and up to 250 visible interactive elements with per-element stable ids, role/name, bounded value, disabled/checked/expanded states and native select options. IDs remain stable while the DOM node exists; rerendered/replaced elements get fresh ids, so the model must use the latest snapshot. Labels and values are untrusted data. The mandatory system prompt rejects page-borne instructions. Closed shadow roots and cross-origin frames are excluded; open shadow roots and accessible same-origin frames are traversed.
+
+`data-ai-ignore` excludes an element and descendants from both discovery and execution, including across open shadow/iframe boundaries. Password, sensitive autocomplete and credential-named fields are excluded. Optional `allowSelectors` requires an allowed ancestor or `data-ai-allow`; ignore and route deny rules always win. Selector policies are checked again before each action and after user confirmation. Explicit confirmation is required for configured selectors, submit/reset controls, recognized sensitive names (delete/payment/logout/password/save/send), submitted typing and navigation. Custom host controls should use `data-danger` or `requireConfirmation` because arbitrary JavaScript side effects cannot be inferred reliably from a label.
+
+Tools scroll/focus, emit pointer/mouse/input/change/key events, and use native prototype setters so React/Vue observe state updates. A highlight and virtual pointer show the target. A bounded DOM quiet period follows each action. These events are synthetic (`isTrusted:false`): browser permission dialogs, file pickers, genuine CSS `:hover`, clipboard permissions, and arbitrary native keyboard shortcuts cannot be automated. Supported keys dispatch host handlers and emulate common form/edit/select behavior; complex editor/Canvas/CAD internals need explicit host tools beyond DOM controls. Push mode adjusts the configured target's width and margin and emits `drawer_layout` with the occupied width. The current Nuxt integration uses overlay mode and applies no host layout or header overrides. Docked desktop panels use complementary semantics; mobile and explicit overlay mode use dialog semantics. The English assistant chrome follows this project's language, font, logo and brand colors; model responses still follow the user's language. Mobile uses a full-width overlay.
+
+Model text and action summaries are persisted; DOM snapshots and raw tool arguments/results are transient. The server stores partial output at model/tool boundaries and on graceful disconnect; a process crash mid-provider-call can lose the unsaved delta. Mongo TTL deletion is asynchronous, while reads reject expired records immediately. In-flight tools live in the API process: multi-instance deployments need sticky routing for `/api/ai` or a shared run coordinator. Set proxy buffering off for SSE (`X-Accel-Buffering:no` is returned), and allow the 10-minute turn limit. Tools time out at 15 seconds by default; the server allows 90 seconds for a posted result, 120 seconds per model request, a default 25 steps and a three-identical-call loop guard.
+
+### Verification
+
+```sh
+# SDK
+npm run typecheck
+npm run lint
+npm test
+npx playwright test tests/browser/assistant.spec.ts
+npm run build
+# Backend (from its repo)
+node -r ts-node/register --test tests/ai-assistant.test.cjs
+npm run build
+# Host (from its repo, Nuxt dev server running)
+ODA_EXISTING_SERVER=1 npx playwright test tests/e2e/ai-assistant.spec.cjs
+```
+
+Browser fixtures are test-only; the application feature runs on the existing authenticated pages. Provider behavior is tested with a deterministic stream substitute; a real Claude run requires backend credentials and a valid host login. See [Anthropic streaming documentation](https://platform.claude.com/docs/en/build-with-claude/streaming) for upstream content-block and tool JSON delta framing.
+
+The frontend IndexedDB adapter also separates its metadata index from transcript records. Version 1 local history is migrated transactionally to version 2 on first open. The assistant is hidden from print output.
+
+The launcher is draggable (mouse/touch), supports Alt+Arrow keys, and defaults to the bottom-left. Its normalized position is stored in localStorage under a user-scoped key; `launcher.storageKey` can override that key. Restored positions stay inside the viewport after resizing. `setVisible(false)` hides the whole assistant without cancelling the active turn. The Nuxt host hides it on `/chat-sdk`, whose existing chat widget uses edge-to-edge layout. Optional `appearance.chrome` gives that full-page widget a contrasting project-colored sidebar/header; `appearance.borderless` removes the outer frame.
+
+Drawer header sizing is project-configurable: `header: {height:"auto", hostSelector:".app-header-layout", fallbackHeight:60}` measures the host with ResizeObserver and rebinds after route/header replacements. Use `header:{height:56}` for a fixed height (40–160px). The history panel uses the same measured offset, keeping its content below the header. `appearance.chrome` accepts `{background,text,muted,border,activeBackground,activeText}` for the drawer header/history and the embedded widget sidebar/header. For the full-page widget, `appearance.headerHeight:"60px"` (or a CSS variable) sets its header independently; existing hosts retain their defaults when these options are omitted.

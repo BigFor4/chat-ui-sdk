@@ -18,6 +18,7 @@ export default defineConfig({
       entry: {
         index: resolve("src/index.ts"),
         core: resolve("src/core/index.ts"),
+        assistant: resolve("src/assistant/index.ts"),
         react: resolve("src/react/index.ts"),
         testing:resolve("src/testing/index.ts"),
         i18n:resolve("src/i18n/index.ts"),

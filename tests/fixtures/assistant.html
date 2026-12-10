@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Assistant browser contract</title></head><body>
+<main id="app"><h1>Project controls</h1><button id="open">Open project</button><div id="result"></div><input id="password" type="password" value="SECRET_PASSWORD"><label data-ai-ignore>Secret <input value="SECRET_IGNORED"></label><input autocomplete="cc-number" value="SECRET_CARD"><input name="api_key" value="SECRET_API_KEY"><div id="react"></div><div id="shadow"></div><iframe id="frame" srcdoc="<label>Frame field<input></label>"></iframe></main>
+<script type="module">
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {ChatUISDK} from '/packages/chat-ui/src/assistant/index.ts';
+import {PageInspector} from '/packages/chat-ui/src/assistant/snapshot.ts';
+import {ActionExecutor} from '/packages/chat-ui/src/assistant/ActionExecutor.ts';
+function Form(){const [name,setName]=React.useState(''),[kind,setKind]=React.useState('a'),[checked,setChecked]=React.useState(false);return React.createElement('form',{onSubmit:e=>{e.preventDefault();document.querySelector('#result').textContent=`Saved ${name} ${kind} ${checked}`}},React.createElement('label',null,'Project name',React.createElement('input',{value:name,onChange:e=>setName(e.target.value)})),React.createElement('label',null,'Project type',React.createElement('select',{value:kind,onChange:e=>setKind(e.target.value)},React.createElement('option',{value:'a'},'A'),React.createElement('option',{value:'b'},'B'))),React.createElement('label',null,'Approved',React.createElement('input',{type:'checkbox',checked,onChange:e=>setChecked(e.target.checked)})),React.createElement('button',{type:'submit'},'Save project'),React.createElement('output',null,`${name}|${kind}|${checked}`));}
+createRoot(document.querySelector('#react')).render(React.createElement(Form));
+document.querySelector('#open').onclick=()=>{document.querySelector('#result').textContent='Opened'};
+document.querySelector('#shadow').attachShadow({mode:'open'}).innerHTML='<label>Shadow field<input></label>';
+const options={endpoint:'/api/ai/chat',mode:new URLSearchParams(location.search).get('mode')||'overlay',agent:{enabled:true,requireConfirmation:['button[type=submit]'],routes:{allow:['/*'],deny:['/admin/*']}}};
+window.assistant=ChatUISDK.init(options);window.inspector=window.assistant.inspector;window.controller=new AbortController();
+window.execute=async(name,input)=>window.assistant.executor.execute({id:crypto.randomUUID(),name,input},window.controller.signal);
+</script></body></html>

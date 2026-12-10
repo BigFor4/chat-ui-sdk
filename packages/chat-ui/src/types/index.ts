@@ -163,6 +163,16 @@ export interface AppearanceConfig {
   light?: Partial<ChatColors>;
   dark?: Partial<ChatColors>;
   fontFamily?: string;
+  borderless?: boolean;
+  headerHeight?: string;
+  chrome?: {
+    background: string;
+    text: string;
+    muted?: string;
+    border?: string;
+    activeBackground?: string;
+    activeText?: string;
+  };
   borderRadius?: string;
   sidebarWidth?: string;
 }

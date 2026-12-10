@@ -1,0 +1,575 @@
+import { HeaderLayout } from "./HeaderLayout";
+import { LauncherPosition } from "./LauncherPosition";
+import { marked } from "marked";
+import DOMPurify from "dompurify";
+import css from "./assistant.scss?inline";
+import type {
+  AssistantOptions,
+  AssistantMessage,
+  AssistantConversation,
+} from "./types";
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  text = "",
+  className = "",
+) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  node.className = className;
+  return node;
+}
+function btn(label: string, action: () => void, text = label) {
+  const node = el("button", text);
+  node.type = "button";
+  node.setAttribute("aria-label", label);
+  node.title = label;
+  node.onclick = action;
+  return node;
+}
+export class AssistantDrawer {
+  readonly element = el("div");
+  readonly root: ShadowRoot;
+  readonly panel = el("section", "", "panel");
+  readonly input = el("textarea");
+  readonly messages = el("div", "", "messages");
+  readonly history = el("section", "", "history");
+  readonly status = el("div", "", "status");
+  readonly search = el("input");
+  readonly historyRows = el("div");
+  private welcome = el("div", "", "welcome");
+  readonly sendButton: HTMLButtonElement;
+  readonly stopButton: HTMLButtonElement;
+  readonly launcher: HTMLButtonElement;
+  onSend?: (text: string) => void;
+  onStop?: () => void;
+  onNew?: () => void;
+  onSearch?: (query: string) => void;
+  onSelect?: (id: string) => void;
+  onRename?: (id: string, title: string) => void;
+  onDelete?: (id: string) => void;
+  onPin?: (id: string, pinned: boolean) => void;
+  onEarlier?: () => void;
+  onClear?: () => void;
+  private launcherPosition: LauncherPosition;
+  private headerLayout: HeaderLayout;
+  private opened = false;
+  private busy = false;
+  private previous?: Element | null;
+  private media = matchMedia("(prefers-color-scheme: dark)");
+  private viewport = matchMedia("(min-width: 701px)");
+  private originalMargin: string;
+  private originalWidth: string;
+  private width: number;
+  private lastDockWidth = -1;
+  private lastViewportWidth = -1;
+  private separator = el("div", "", "dock-separator");
+  private dragStart?: { x: number; width: number };
+  private target?: HTMLElement;
+  private pendingConfirm?: (value: boolean) => void;
+  private disposeConfirm?: () => void;
+  private abortLifetime = new AbortController();
+  constructor(readonly options: AssistantOptions) {
+    this.width = options.width ?? 360;
+    this.element.dataset.aiIgnore = "";
+    this.element.dataset.aiAssistant = "";
+    this.root = this.element.attachShadow({ mode: "open" });
+    const style = el("style");
+    style.textContent = css;
+    this.launcher = btn("Open AI assistant", () => this.toggle(), "✦");
+    this.launcher.className = "launcher";
+    this.panel.dataset.mode = options.mode ?? "overlay";
+    this.panel.dataset.chrome = String(!!options.appearance?.chrome);
+    for (const [name, value] of Object.entries({
+      "--brand-primary": options.appearance?.primary ?? "#313b47",
+      "--brand-accent": options.appearance?.accent ?? "#dbe120",
+      "--assistant-background":
+        options.appearance?.colors?.background ?? "#ffffff",
+      "--assistant-surface": options.appearance?.colors?.surface ?? "#f7fafc",
+      "--assistant-text": options.appearance?.colors?.text ?? "#313b47",
+      "--assistant-muted": options.appearance?.colors?.muted ?? "#718096",
+      "--assistant-hover": options.appearance?.colors?.primarySoft ?? "#edf2f7",
+      "--assistant-border": options.appearance?.colors?.border ?? "#e2e8f0",
+      "--assistant-button-text":
+        options.appearance?.colors?.buttonText ?? "#ffffff",
+      "--assistant-chrome-bg":
+        options.appearance?.chrome?.background ?? "#313b47",
+      "--assistant-chrome-text": options.appearance?.chrome?.text ?? "#ffffff",
+      "--assistant-chrome-muted":
+        options.appearance?.chrome?.muted ?? "#cbd5e0",
+      "--assistant-chrome-border":
+        options.appearance?.chrome?.border ?? "#4a5568",
+      "--assistant-chrome-active-bg":
+        options.appearance?.chrome?.activeBackground ?? "#dbe120",
+      "--assistant-chrome-active-text":
+        options.appearance?.chrome?.activeText ?? "#313b47",
+      "--assistant-font":
+        options.appearance?.fontFamily ?? "system-ui, sans-serif",
+    }))
+      this.element.style.setProperty(name, value);
+    const logo = () => {
+      const image = el("img");
+      image.src = options.branding?.logoUrl ?? "";
+      image.alt = options.branding?.logoAlt ?? "";
+      image.className = "brand-logo";
+      return image;
+    };
+    if (options.branding?.logoUrl) this.launcher.replaceChildren(logo());
+    this.launcher.setAttribute("aria-expanded", "false");
+    this.launcher.setAttribute("aria-controls", "ai-assistant-drawer");
+    this.panel.id = "ai-assistant-drawer";
+    this.panel.setAttribute("role", "dialog");
+    this.panel.setAttribute(
+      "aria-label",
+      options.title ?? "Esti-mate Assistant",
+    );
+    this.panel.inert = true;
+    const header = el("header");
+    const brand = el("div", "", "brand");
+    if (options.branding?.logoUrl) brand.append(logo());
+    brand.append(el("strong", options.title ?? "Esti-mate Assistant"));
+    header.append(
+      brand,
+      btn(
+        "History",
+        () => {
+          this.history.hidden = !this.history.hidden;
+          if (!this.history.hidden) {
+            this.onSearch?.(this.search.value);
+            this.search.focus();
+          }
+        },
+        "◷",
+      ),
+      btn(
+        "New chat",
+        () => {
+          this.onNew?.();
+          this.history.hidden = true;
+          this.input.focus();
+        },
+        "＋",
+      ),
+      btn("Close assistant", () => this.close(), "×"),
+    );
+    this.history.hidden = true;
+    this.search.type = "search";
+    this.search.placeholder = "Search conversations";
+    this.search.setAttribute("aria-label", "Search conversations");
+    this.search.oninput = () => this.onSearch?.(this.search.value);
+    this.history.append(
+      this.search,
+      this.historyRows,
+      btn("Clear all history", () => this.onClear?.()),
+    );
+    this.messages.setAttribute("role", "log");
+    this.messages.setAttribute("aria-label", "Messages");
+    this.messages.setAttribute("aria-live", "polite");
+    const welcome = this.welcome;
+    if (options.branding?.logoUrl) welcome.append(logo());
+    welcome.append(
+      el("h2", "How can I help you today?"),
+      el(
+        "p",
+        "Find information, navigate your workspace, or get help with a form.",
+      ),
+    );
+    this.messages.append(welcome);
+    this.status.setAttribute("role", "status");
+    const form = el("form");
+    this.input.rows = 2;
+    this.input.placeholder = "Ask Esti-mate Assistant…";
+    this.input.setAttribute("aria-label", "Message the assistant");
+    this.input.maxLength = 12000;
+    this.input.onkeydown = (event) => {
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        form.requestSubmit();
+      }
+    };
+    this.sendButton = btn("Send", () => form.requestSubmit(), "↑");
+    this.stopButton = btn("Stop", () => this.onStop?.(), "■ Stop");
+    this.stopButton.hidden = true;
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      if (this.busy || !this.input.value.trim() || !this.onSend) return;
+      const text = this.input.value.trim();
+      this.input.value = "";
+      this.onSend(text);
+    };
+    const controls = el("div", "", "composer-controls");
+    controls.append(
+      el("small", "Enter to send · Shift+Enter for a new line"),
+      this.stopButton,
+      this.sendButton,
+    );
+    form.append(this.input, controls);
+    this.panel.append(header, this.history, this.messages, this.status, form);
+    this.separator.tabIndex = 0;
+    this.separator.setAttribute("role", "separator");
+    this.separator.setAttribute("aria-label", "Resize assistant");
+    this.separator.setAttribute("aria-orientation", "vertical");
+    this.separator.setAttribute("aria-valuemin", "280");
+    this.separator.setAttribute("aria-valuemax", "560");
+    this.separator.addEventListener("pointerdown", (event) => {
+      this.dragStart = { x: event.clientX, width: this.width };
+      this.separator.setPointerCapture(event.pointerId);
+      event.preventDefault();
+    });
+    this.separator.addEventListener("pointermove", (event) => {
+      if (this.dragStart) {
+        this.width = this.clampWidth(
+          this.dragStart.width + event.clientX - this.dragStart.x,
+        );
+        this.layout();
+      }
+    });
+    this.separator.addEventListener("pointerup", () => {
+      this.dragStart = undefined;
+    });
+    this.separator.addEventListener("lostpointercapture", () => {
+      this.dragStart = undefined;
+    });
+    this.separator.addEventListener("keydown", (event) => {
+      if (["ArrowLeft", "ArrowRight"].includes(event.key)) {
+        event.preventDefault();
+        this.width = this.clampWidth(
+          this.width + (event.key === "ArrowRight" ? 16 : -16),
+        );
+        this.layout();
+      }
+    });
+    this.panel.append(this.separator);
+    this.root.append(style, this.launcher, this.panel);
+    this.target =
+      options.pushTarget ??
+      document.querySelector<HTMLElement>("#__nuxt, #app") ??
+      undefined;
+    this.originalMargin = this.target?.style.marginLeft ?? "";
+    this.originalWidth = this.target?.style.width ?? "";
+    window.addEventListener("resize", this.layout, {
+      signal: this.abortLifetime.signal,
+    });
+    document.body.append(this.element);
+    this.headerLayout = new HeaderLayout(this.panel, options.header);
+    this.launcherPosition = new LauncherPosition(
+      this.launcher,
+      options.launcher?.storageKey ??
+        `chat-ui-sdk:launcher-position:${options.userId ?? "default"}`,
+    );
+    document.addEventListener("keydown", this.keydown, {
+      signal: this.abortLifetime.signal,
+    });
+    this.media.addEventListener("change", this.theme);
+    this.viewport.addEventListener("change", this.layout);
+    this.theme();
+    this.layout();
+  }
+  private theme = () => {
+    this.panel.dataset.theme =
+      this.options.theme === "auto" || !this.options.theme
+        ? this.media.matches
+          ? "dark"
+          : "light"
+        : this.options.theme;
+  };
+  private clampWidth(value: number) {
+    return Math.round(
+      Math.max(280, Math.min(value, 560, window.innerWidth - 360)),
+    );
+  }
+  private layout = () => {
+    if (this.viewport.matches) this.width = this.clampWidth(this.width);
+    const docked = this.options.mode === "push" && this.viewport.matches;
+    const width = this.opened && docked ? this.width : 0;
+    this.panel.style.setProperty("--dock-width", `${this.width}px`);
+    this.separator.setAttribute("aria-valuenow", String(this.width));
+    this.separator.hidden = !docked;
+    if (this.target && this.options.mode === "push") {
+      this.target.style.marginLeft = width ? `${width}px` : this.originalMargin;
+      this.target.style.width = width
+        ? `calc(100% - ${width}px)`
+        : this.originalWidth;
+    }
+    this.panel.setAttribute("role", docked ? "complementary" : "dialog");
+    if (docked) this.panel.removeAttribute("aria-modal");
+    else this.panel.setAttribute("aria-modal", "true");
+    if (
+      this.lastDockWidth !== width ||
+      this.lastViewportWidth !== window.innerWidth
+    ) {
+      this.lastDockWidth = width;
+      this.lastViewportWidth = window.innerWidth;
+      try {
+        this.options.onEvent?.({
+          type: "drawer_layout",
+          width,
+          open: this.opened,
+          mode: this.options.mode ?? "overlay",
+        });
+      } catch {
+        /* Host observers must not interrupt layout. */
+      }
+      window.dispatchEvent(new Event("resize"));
+    }
+  };
+  private keydown = (event: KeyboardEvent) => {
+    if (!event.isTrusted || this.element.hidden) return;
+    const shortcut = (this.options.shortcut ?? "mod+k")
+      .toLowerCase()
+      .split("+");
+    const mod = shortcut.includes("mod");
+    if (
+      event.key.toLowerCase() === shortcut.at(-1) &&
+      (mod
+        ? event.ctrlKey || event.metaKey
+        : event.ctrlKey === shortcut.includes("ctrl") &&
+          event.metaKey === shortcut.includes("meta")) &&
+      event.shiftKey === shortcut.includes("shift") &&
+      event.altKey === shortcut.includes("alt")
+    ) {
+      event.preventDefault();
+      this.toggle();
+      return;
+    }
+    if (!this.opened) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      if (this.pendingConfirm) this.pendingConfirm(false);
+      else this.close();
+    }
+    if (event.key === "Tab") {
+      if (
+        this.options.mode === "push" &&
+        this.viewport.matches &&
+        !this.root.activeElement &&
+        !this.pendingConfirm
+      )
+        return;
+      const container = this.root.querySelector(".confirmation") ?? this.panel;
+      const nodes = Array.from(
+        container.querySelectorAll<HTMLElement>(
+          "button, input, textarea, a[href], [tabindex='0']",
+        ),
+      ).filter(
+        (n) =>
+          !n.hidden &&
+          !n.closest("[hidden]") &&
+          !n.matches(":disabled") &&
+          n.getClientRects().length,
+      );
+      const current = this.root.activeElement;
+      if (!nodes.length) return;
+      if (
+        event.shiftKey &&
+        (current === nodes[0] || !nodes.includes(current as HTMLElement))
+      ) {
+        event.preventDefault();
+        nodes.at(-1)?.focus();
+      } else if (
+        !event.shiftKey &&
+        (current === nodes.at(-1) || !nodes.includes(current as HTMLElement))
+      ) {
+        event.preventDefault();
+        nodes[0].focus();
+      }
+    }
+  };
+  open() {
+    if (this.opened) return;
+    this.previous = document.activeElement;
+    while (this.previous?.shadowRoot?.activeElement)
+      this.previous = this.previous.shadowRoot.activeElement;
+    this.opened = true;
+    this.panel.inert = false;
+    this.panel.classList.add("open");
+    this.launcher.setAttribute("aria-expanded", "true");
+    this.layout();
+    const pending = this.panel.querySelector<HTMLButtonElement>(
+      ".confirmation button",
+    );
+    if (pending) pending.focus();
+    else this.input.focus();
+  }
+  close() {
+    // Hiding the view does not settle confirmations or cancel the turn.
+    this.opened = false;
+    this.panel.classList.remove("open");
+    this.panel.inert = true;
+    this.launcher.setAttribute("aria-expanded", "false");
+    this.layout();
+    if (this.previous instanceof HTMLElement && this.previous.isConnected)
+      this.previous.focus();
+    else this.launcher.focus();
+  }
+  toggle() {
+    if (this.opened) this.close();
+    else this.open();
+  }
+  setBusy(busy: boolean) {
+    this.busy = busy;
+    this.launcher.dataset.busy = String(busy);
+    this.stopButton.hidden = !busy;
+    this.sendButton.hidden = busy;
+  }
+  renderMessages(items: AssistantMessage[], earlier = false) {
+    const oldHeight = this.messages.scrollHeight,
+      oldTop = this.messages.scrollTop;
+    this.messages.replaceChildren();
+    if (!items.length && !earlier) this.messages.append(this.welcome);
+    if (earlier)
+      this.messages.append(
+        btn("Load earlier messages", () => this.onEarlier?.()),
+      );
+    for (const message of items) {
+      const article = el("article", "", message.role);
+      article.dataset.messageId = message.id;
+      article.append(
+        el("small", message.role === "user" ? "You" : "Assistant"),
+      );
+      const body = el("div", "", "markdown");
+      body.innerHTML = DOMPurify.sanitize(
+        marked.parse(message.content, {
+          async: false,
+          gfm: true,
+          breaks: true,
+        }),
+        {
+          FORBID_TAGS: ["img", "style", "input", "form", "video", "audio"],
+          FORBID_ATTR: ["style"],
+        },
+      );
+      body.querySelectorAll("a").forEach((a) => {
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+      });
+      article.append(body);
+      if (message.actions?.length) {
+        const log = el("details");
+        log.append(el("summary", "Activity"));
+        message.actions.forEach((action) => log.append(el("p", action)));
+        article.append(log);
+      }
+      if (message.status === "interrupted")
+        article.append(el("small", "Stopped · Response interrupted"));
+      if (message.status === "failed")
+        article.append(el("small", "Could not finish · You can try again"));
+      this.messages.append(article);
+    }
+    if (oldHeight - oldTop - this.messages.clientHeight < 100 || !oldTop)
+      this.messages.scrollTop = this.messages.scrollHeight;
+    else this.messages.scrollTop = oldTop;
+  }
+  scrollToEnd() {
+    this.messages.scrollTop = this.messages.scrollHeight;
+  }
+  renderHistory(items: AssistantConversation[], active?: string) {
+    this.historyRows.replaceChildren();
+    let previous = "";
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    for (const item of items) {
+      const age =
+        (today.getTime() - new Date(item.updatedAt).getTime()) / 86400000;
+      const group = item.pinned
+        ? "Pinned"
+        : age < 0
+          ? "Today"
+          : age < 1
+            ? "Yesterday"
+            : age < 7
+              ? "Previous 7 days"
+              : "Older";
+      if (group !== previous) {
+        this.historyRows.append(el("h3", group));
+        previous = group;
+      }
+      const row = el("div", "", "history-row");
+      const select = btn(item.title, () => {
+        this.onSelect?.(item.id);
+        this.history.hidden = true;
+      });
+      select.className = "history-title";
+      select.setAttribute("aria-current", String(active === item.id));
+      row.append(
+        select,
+        btn(
+          "Rename " + item.title,
+          () => {
+            const title = window.prompt("Conversation title", item.title);
+            if (title?.trim()) this.onRename?.(item.id, title.trim());
+          },
+          "✎",
+        ),
+        btn(
+          (item.pinned ? "Unpin " : "Pin ") + item.title,
+          () => this.onPin?.(item.id, !item.pinned),
+          item.pinned ? "◆" : "◇",
+        ),
+        btn("Delete " + item.title, () => this.onDelete?.(item.id), "×"),
+      );
+      this.historyRows.append(row);
+    }
+    if (!items.length) this.historyRows.append(el("p", "No conversations yet"));
+  }
+  confirm(message: string, signal?: AbortSignal): Promise<boolean> {
+    this.pendingConfirm?.(false);
+    if (signal?.aborted) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const box = el("div", "", "confirmation");
+      box.setAttribute("role", "alertdialog");
+      box.setAttribute("aria-modal", "true");
+      box.setAttribute("aria-label", "Confirm assistant action");
+      const done = (value: boolean) => {
+        box.remove();
+        signal?.removeEventListener("abort", abort);
+        this.pendingConfirm = undefined;
+        this.disposeConfirm = undefined;
+        this.launcher.classList.remove("needs-confirmation");
+        this.launcher.title = "Open AI assistant";
+        if (this.opened) this.input.focus();
+        resolve(value);
+      };
+      const abort = () => done(false);
+      this.pendingConfirm = done;
+      this.disposeConfirm = abort;
+      const cancel = btn("Decline", () => done(false));
+      box.append(
+        el("strong", "Allow this action?"),
+        el("p", message),
+        cancel,
+        btn("Allow", () => done(true)),
+      );
+      this.panel.append(box);
+      this.launcher.classList.add("needs-confirmation");
+      this.launcher.title =
+        "Your confirmation is needed. Open the assistant to continue.";
+      signal?.addEventListener("abort", abort, { once: true });
+      if (this.opened) cancel.focus();
+    });
+  }
+  destroy() {
+    this.onStop?.();
+    this.launcherPosition.destroy();
+    this.headerLayout.destroy();
+    this.disposeConfirm?.();
+    this.abortLifetime.abort();
+    this.media.removeEventListener("change", this.theme);
+    this.viewport.removeEventListener("change", this.layout);
+    if (this.target && this.options.mode === "push") {
+      this.target.style.marginLeft = this.originalMargin;
+      this.target.style.width = this.originalWidth;
+    }
+    this.options.onEvent?.({
+      type: "drawer_layout",
+      width: 0,
+      open: false,
+      mode: this.options.mode ?? "overlay",
+    });
+    this.element.remove();
+    window.dispatchEvent(new Event("resize"));
+  }
+}
+export function mountAssistantDrawer(options: AssistantOptions) {
+  return new AssistantDrawer(options);
+}

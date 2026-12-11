@@ -335,3 +335,26 @@ The assistant drawer uses the same `MessageItem` and `AttachmentViewer` as `Chat
 A New chat action is transient (`Conversation.transient`) and is not inserted into the metadata history. `prepareFullPage()` no longer creates a server conversation. The first send creates it lazily; uploads create a private container when needed, and the backend hides that container from history until a user message exists.
 
 Read-only assistant hosts expose a shared Low/Medium/High model effort selector in the drawer and full chat. The value is persisted per `userId`, sent per turn as `effort`, and available through `ChatData.effort` / `ChatActions.setEffort`. Changes apply to subsequent requests; the backend validates the choice.
+
+### Host-owned identity and copy
+
+Both the assistant drawer and full-page widget accept the same `branding`, `language` and `translations` settings. The SDK contains generic defaults; project names and domain-specific welcome text belong in the host configuration. For example:
+
+```ts
+const identity = {
+  language: "en" as const,
+  branding: {
+    name: "Acme Chat",
+    assistantName: "Acme Assistant",
+    welcomeTitle: "Welcome to Acme",
+    welcomeDescription: "Ask about your Acme workspace or a file in this chat.",
+    logoUrl: "/acme.svg",
+    logoAlt: "Acme",
+  },
+  translations: { en: { placeholder: "Ask Acme Assistant…", message: "Message the assistant" } },
+};
+ChatUISDK.init({ endpoint: "/api/ai/chat", ...identity });
+// Pass the same identity to <chat-widget>.configure(...) / updateOptions(...).
+```
+
+`title`, when supplied, takes precedence over `branding.assistantName` in the drawer header and assistant message labels. `branding.welcomeTitle` / `welcomeDescription` take precedence over the corresponding translated defaults. Omit project copy to get a reusable, generic assistant.

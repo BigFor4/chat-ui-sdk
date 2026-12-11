@@ -45,7 +45,10 @@ export interface AssistantOptions {
     hostSelector?: string;
     fallbackHeight?: number;
   };
-  branding?: { logoUrl?: string; logoAlt?: string };
+  /** App-owned names, welcome copy and avatars, shared with the full-page widget. */
+  branding?: import("../types").BrandingConfig;
+  language?: import("../i18n").LanguageCode;
+  translations?: import("../i18n").TranslationOverrides;
   appearance?: {
     primary?: string;
     accent?: string;

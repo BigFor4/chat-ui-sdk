@@ -81,7 +81,12 @@ export class AssistantDrawer {
   private pendingConfirm?: (value: boolean) => void;
   private disposeConfirm?: () => void;
   private abortLifetime = new AbortController();
+  private readonly t: ReturnType<typeof createTranslator>;
   constructor(readonly options: AssistantOptions) {
+    this.t = createTranslator(options.language ?? "en", options.translations);
+    const t = this.t;
+    const assistantName =
+      options.title ?? options.branding?.assistantName ?? t("assistant");
     this.width = options.width ?? 360;
     try {
       const stored = Number(localStorage.getItem(this.widthKey));
@@ -141,19 +146,16 @@ export class AssistantDrawer {
       colors: options.appearance?.colors,
       chrome: options.appearance?.chrome,
     });
-    this.viewer = new AttachmentViewer(this.panel);
+    this.viewer = new AttachmentViewer(this.panel, undefined, t);
     this.panel.id = "ai-assistant-drawer";
     this.panel.setAttribute("role", "dialog");
-    this.panel.setAttribute(
-      "aria-label",
-      options.title ?? "Esti-mate Assistant",
-    );
+    this.panel.setAttribute("aria-label", assistantName);
     this.panel.inert = true;
     const header = el("header");
     const brand = el("div", "", "brand");
     if (options.branding?.logoUrl) brand.append(logo());
     brand.append(this.usageLabel);
-    brand.append(el("strong", options.title ?? "Esti-mate Assistant"));
+    brand.append(el("strong", assistantName));
     header.append(
       brand,
       btn(
@@ -194,20 +196,15 @@ export class AssistantDrawer {
     const welcome = this.welcome;
     if (options.branding?.logoUrl) welcome.append(logo());
     welcome.append(
-      el("h2", "How can I help you today?"),
-      el(
-        "p",
-        options.agent?.readOnly
-          ? "Ask about Projects, Takeoffs, Tenders, or a PDF in this chat."
-          : "Find information, navigate your workspace, or get help with a form.",
-      ),
+      el("h2", options.branding?.welcomeTitle ?? t("emptyTitle")),
+      el("p", options.branding?.welcomeDescription ?? t("emptyDescription")),
     );
     this.messages.append(welcome);
     this.status.setAttribute("role", "status");
     const form = el("form");
     this.input.rows = 2;
-    this.input.placeholder = "Ask Esti-mate Assistant…";
-    this.input.setAttribute("aria-label", "Message the assistant");
+    this.input.placeholder = t("placeholder");
+    this.input.setAttribute("aria-label", t("message"));
     this.input.maxLength = 12000;
     this.input.onkeydown = (event) => {
       if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
@@ -453,7 +450,7 @@ export class AssistantDrawer {
   };
   configurePreview(options: import("../types").FilePreviewOptions) {
     this.viewer?.close();
-    this.viewer = new AttachmentViewer(this.panel, options);
+    this.viewer = new AttachmentViewer(this.panel, options, this.t);
   }
   previewAttachment(attachment: import("../types").Attachment) {
     this.viewer?.open(attachment);
@@ -553,9 +550,15 @@ export class AssistantDrawer {
           error instanceof Error ? error.message : "Unable to complete action";
       },
       (attachment) => this.viewer?.open(attachment),
-      createTranslator("en"),
-      "en",
-      { assistantName: this.options.title ?? "Assistant" },
+      this.t,
+      this.options.language ?? "en",
+      {
+        ...this.options.branding,
+        assistantName:
+          this.options.title ??
+          this.options.branding?.assistantName ??
+          this.t("assistant"),
+      },
       !this.busy,
     );
     article.classList.add(message.role);

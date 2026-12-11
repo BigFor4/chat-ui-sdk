@@ -10,7 +10,10 @@ function Form(){const [name,setName]=React.useState(''),[kind,setKind]=React.use
 createRoot(document.querySelector('#react')).render(React.createElement(Form));
 document.querySelector('#open').onclick=()=>{document.querySelector('#result').textContent='Opened'};
 document.querySelector('#shadow').attachShadow({mode:'open'}).innerHTML='<label>Shadow field<input></label>';
-const options={endpoint:'/api/ai/chat',mode:new URLSearchParams(location.search).get('mode')||'overlay',agent:{enabled:true,requireConfirmation:['button[type=submit]'],routes:{allow:['/*'],deny:['/admin/*']}}};
+const options={title:'Esti-mate Assistant',translations:{en:{message:'Message the assistant'}},endpoint:'/api/ai/chat',mode:new URLSearchParams(location.search).get('mode')||'overlay',agent:{enabled:true,requireConfirmation:['button[type=submit]'],routes:{allow:['/*'],deny:['/admin/*']}}};
+const brand=new URLSearchParams(location.search).get('brand');
+if(brand==='generic'){delete options.title;delete options.translations;}
+else if(brand){delete options.title;options.language='en';options.branding={assistantName:brand+' helper',welcomeTitle:'Welcome to '+brand,welcomeDescription:'Ask about your '+brand+' workspace.',userName:brand+' member'};options.translations={en:{placeholder:'Ask '+brand+'…',message:brand+' question'}};}
 window.assistant=ChatUISDK.init(options);window.inspector=window.assistant.inspector;window.controller=new AbortController();
 window.execute=async(name,input)=>window.assistant.executor.execute({id:crypto.randomUUID(),name,input},window.controller.signal);
 </script></body></html>

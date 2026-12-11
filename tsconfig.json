@@ -30,6 +30,7 @@
     "packages/chat-ui/examples",
     "packages/chat-ui/dist",
     "node_modules",
-    "playground-dist"
+    "playground-dist",
+    "packages/chat-ui/*.d.ts"
   ]
 }

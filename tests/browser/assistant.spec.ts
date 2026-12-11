@@ -995,3 +995,47 @@ test("stale cached history stays available while revalidating", async ({
   await page.evaluate(() => window.assistant.prepareFullPage());
   expect(lists).toBe(2);
 });
+
+for (const width of [1440, 390])
+  test(`drawer uses host branding with generic fallback at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    for (const brand of ["Acme", "Nova"]) {
+      await ready(page, "?brand=" + brand);
+      await page
+        .getByRole("button", { name: "Open AI assistant", exact: true })
+        .click();
+      await expect(
+        page.getByRole("dialog", { name: brand + " helper", exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "Welcome to " + brand }),
+      ).toBeVisible();
+      await expect(page.locator(".welcome p")).toHaveText(
+        "Ask about your " + brand + " workspace.",
+      );
+      await expect(
+        page.getByRole("textbox", { name: brand + " question" }),
+      ).toHaveAttribute("placeholder", "Ask " + brand + "…");
+      await expect(page.locator(".panel")).not.toContainText("Esti-mate");
+      await expect(page.locator(".panel")).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+      if (brand === "Nova")
+        await page.screenshot({
+          path: `artifacts/drawer-host-branding-${width}.png`,
+        });
+    }
+    await ready(page, "?brand=generic");
+    await page
+      .getByRole("button", { name: "Open AI assistant", exact: true })
+      .click();
+    await expect(
+      page.getByRole("dialog", { name: "Assistant", exact: true }),
+    ).toBeVisible();
+    await expect(page.locator(".welcome h2")).toHaveText(
+      "A little space for big ideas.",
+    );
+    await expect(page.locator(".panel")).not.toContainText(
+      /Esti-mate|Nova|Acme/,
+    );
+  });

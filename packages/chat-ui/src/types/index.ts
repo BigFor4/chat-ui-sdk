@@ -81,7 +81,11 @@ export type ChatEvent =
       attachment: Attachment;
     };
 /** Host-owned view data. Messages are supplied for their conversation IDs. */
+export type ModelEffort = "low" | "medium" | "high";
 export interface ChatData {
+  effort?: ModelEffort;
+  historyLoading?: boolean;
+  historyError?: string;
   files?: Attachment[];
   usage?: {
     alert: number | null;
@@ -117,6 +121,9 @@ export interface MessageActionContext {
   emit: (event: ChatEvent) => void;
 }
 export interface ChatActions {
+  setEffort?: (effort: ModelEffort) => void;
+  refreshHistory?: () => Promise<void>;
+  removeFile?: (id: string) => Promise<void>;
   backToHome?: () => void | Promise<void>;
   logout?: () => Promise<void>;
   refreshUsage?: () => Promise<void>;

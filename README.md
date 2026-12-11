@@ -260,7 +260,7 @@ Run the existing backend and frontend commands. No new runtime dependency was ad
 
 ### Wire protocol
 
-Every request sends JSON, credentials and `X-AI-Request: 1` (a non-simple header required against cross-origin form submissions). Authentication and configured CORS remain mandatory. POST `/api/ai/chat` accepts `{requestId, conversationId, content, snapshot, agentEnabled, maxSteps}`. `requestId` is stable for the attempt; duplicate accepted requests return 409 instead of replaying tools.
+Every request sends JSON, credentials and `X-AI-Request: 1` (a non-simple header required against cross-origin form submissions). Authentication and configured CORS remain mandatory. POST `/api/ai/chat` accepts `{requestId, conversationId, content, snapshot, originUrl?, agentEnabled, maxSteps}`. A host may provide `getOriginUrl: () => string | undefined` in `AssistantOptions` to identify the record page from which full chat opened. This never replaces the actual snapshot URL; the server must validate the hint and recheck record permissions. `requestId` is stable for the attempt; duplicate accepted requests return 409 instead of replaying tools.
 
 The response is `text/event-stream` over fetch/ReadableStream. Each frame is `data: <JSON>\n\n`; SSE `event:` fields and multiline data are supported by the parser. Heartbeat comments keep proxies active.
 
@@ -312,9 +312,17 @@ The launcher is draggable (mouse/touch), supports Alt+Arrow keys, and defaults t
 
 Drawer header sizing is project-configurable: `header: {height:"auto", hostSelector:".app-header-layout", fallbackHeight:60}` measures the host with ResizeObserver and rebinds after route/header replacements. Use `header:{height:56}` for a fixed height (40–160px). The history panel uses the same measured offset, keeping its content below the header. `appearance.chrome` accepts `{background,text,muted,border,activeBackground,activeText}` for the drawer header/history and the embedded widget sidebar/header. For the full-page widget, `appearance.headerHeight:"60px"` (or a CSS variable) sets its header independently; existing hosts retain their defaults when these options are omitted.
 
+### Loading and attachment recovery
+
+Hosts can call `preloadHistory()` after sign-in to warm the metadata index. Full-page preparation shares that request and reuses its user-scoped cache for 30 seconds; older cached titles remain visible during revalidation. Files and quota load independently of history. Use `prepareFullPage(true)` or `widgetActions().refreshHistory` to force a metadata refresh.
+
+Full-page hosts can mount the widget immediately and call `prepareFullPage()` in the background. Calls are deduplicated; `ChatData.historyLoading` and `historyError` describe preparation, and `widgetActions().refreshHistory` retries without discarding the draft. History failures do not hide the composer or account controls.
+
+`widgetActions().removeFile` removes an uploaded conversation file through the host's authenticated DELETE endpoint. The drawer shows a remove button beside each uploaded filename and a cancel button while an upload is running. The full widget provides draft removal and conversation-file removal when the host supplies `removeFile`. Successful removal updates both views and pending attachment IDs; stale list responses cannot restore a removed chip. File removal is a user action, never an AI tool.
+
 ### Shared assistant controller and read-only hosts
 
-`AssistantController.subscribe(onData)` provides a data-only `ChatData` view and returns an unsubscribe callback. `prepareFullPage()` loads the metadata index and establishes an active conversation; `widgetActions()` binds the existing `<chat-widget>` to the same controller. Set `conversationTitle:false` on the full-page widget when the server owns naming. Unmounting the full-page view only unsubscribes; the owning host plugin destroys the controller on logout/user changes. `widgetActions(confirm)` accepts a confirmation function for full-page deletion (defaults to the browser's confirmation dialog).
+`AssistantController.subscribe(onData)` provides a data-only `ChatData` view and returns an unsubscribe callback. `prepareFullPage()` loads the metadata index; `widgetActions()` binds the existing `<chat-widget>` to the same controller. Set `conversationTitle:false` on the full-page widget when the server owns naming. Unmounting the full-page view only unsubscribes; the owning host plugin destroys the controller on logout/user changes. `widgetActions(confirm)` accepts a confirmation function for full-page deletion (defaults to the browser's confirmation dialog).
 
 `agent.readOnly:true` rejects all DOM action tools except `read_page`, including click/type/key/navigation. The current Esti-mate backend uses Mastra tools to read permission-checked business data and does not expose UI action tools. `documents:true` enables conversation-scoped PDF upload through the server's `/conversations/:id/documents` endpoints. These PDF endpoints require server storage.
 
@@ -325,3 +333,5 @@ The SSE protocol also accepts `activity` (tool name/outcome) and `usage` (quota/
 The assistant drawer uses the same `MessageItem` and `AttachmentViewer` as `ChatView`, including Copy, Copy code and Retry. `widgetActions().refreshUsage` refreshes quota when the usage button beside the logo opens its popover. `ChatData.files` exposes the conversation's authenticated file inventory. `filePreview()` supplies authenticated loaders to either view. Supported host attachments include images, UTF-8 text, PDF and Office files; the PowerPoint fallback shows extracted slide text.
 
 A New chat action is transient (`Conversation.transient`) and is not inserted into the metadata history. `prepareFullPage()` no longer creates a server conversation. The first send creates it lazily; uploads create a private container when needed, and the backend hides that container from history until a user message exists.
+
+Read-only assistant hosts expose a shared Low/Medium/High model effort selector in the drawer and full chat. The value is persisted per `userId`, sent per turn as `effort`, and available through `ChatData.effort` / `ChatActions.setEffort`. Changes apply to subsequent requests; the backend validates the choice.

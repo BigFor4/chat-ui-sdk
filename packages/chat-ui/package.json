@@ -1,6 +1,6 @@
 {
   "name": "@sdk/chat-ui",
-  "version": "0.3.9",
+  "version": "0.3.14",
   "description": "Host-driven chat widget and optional AI assistant drawer with fetch SSE and UI tools",
   "type": "module",
   "license": "Apache-2.0",

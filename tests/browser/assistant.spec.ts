@@ -849,3 +849,149 @@ test("read-only executor rejects every mutating action even on an allowed route"
   expect(result.value).not.toBe("Changed");
   expect(result.snapshot).toBeTruthy();
 });
+
+test("host origin hint is sent with the first full-chat message without changing the actual page snapshot", async ({
+  page,
+}) => {
+  await ready(page);
+  const sent: { originUrl?: string; snapshot?: { url: string } }[] = [];
+  await page.route("**/api/ai/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/ai/chat") {
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({
+        contentType: "text/event-stream",
+        body: 'data: {"type":"text_delta","text":"Read only reply."}\n\ndata: {"type":"message_end","status":"completed"}\n\n',
+      });
+    }
+    if (path === "/api/ai/conversations" && route.request().method() === "POST")
+      return route.fulfill({
+        json: {
+          id: "origin-chat",
+          title: "New chat",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      });
+    return route.fulfill({ json: { isHistoryArray: [] } });
+  });
+  await page.evaluate(() => {
+    window.assistant.options.getOriginUrl = () => "/takeoff/" + "a".repeat(24);
+  });
+  await page
+    .getByRole("button", { name: "Open AI assistant", exact: true })
+    .click();
+  await page
+    .getByLabel("Message the assistant")
+    .fill("How many downlights here?");
+  await page.getByLabel("Message the assistant").press("Enter");
+  await expect(page.getByRole("log")).toContainText("Read only reply.");
+  expect(sent[0].originUrl).toBe("/takeoff/" + "a".repeat(24));
+  expect(sent[0].snapshot?.url).toBe("/tests/fixtures/assistant.html");
+});
+
+test("full page shares preload and reuses metadata, with explicit refresh", async ({
+  page,
+}) => {
+  let lists = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/api\/ai\/conversations\?/, async (route) => {
+    lists++;
+    if (lists === 1) await gate;
+    await route.fulfill({
+      json: {
+        isHistoryArray: [
+          {
+            id: "cached",
+            title: `List ${lists}`,
+            createdAt: "now",
+            updatedAt: "now",
+          },
+        ],
+      },
+    });
+  });
+  await ready(page);
+  await page.evaluate(() => {
+    void window.assistant.preloadHistory();
+    void window.assistant.prepareFullPage();
+  });
+  await page
+    .getByRole("button", { name: "Open AI assistant", exact: true })
+    .click();
+  await page.getByRole("button", { name: "History", exact: true }).click();
+  await expect.poll(() => lists).toBe(1);
+  release();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (() => {
+          let title: string | undefined;
+          const off = window.assistant.subscribe((data) => {
+            title = data.conversations?.[0]?.title;
+          });
+          off();
+          return title;
+        })(),
+      ),
+    )
+    .toBe("List 1");
+  await page.evaluate(async () => {
+    await window.assistant.prepareFullPage();
+    await window.assistant.prepareFullPage();
+  });
+  expect(lists).toBe(1);
+  await page.evaluate(() => window.assistant.widgetActions().refreshHistory!());
+  expect(lists).toBe(2);
+});
+
+test("stale cached history stays available while revalidating", async ({
+  page,
+}) => {
+  let lists = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/api\/ai\/conversations\?/, async (route) => {
+    if (++lists === 2) await gate;
+    await route.fulfill({
+      json: {
+        isHistoryArray: [
+          {
+            id: "cached",
+            title: `List ${lists}`,
+            createdAt: "now",
+            updatedAt: "now",
+          },
+        ],
+      },
+    });
+  });
+  await ready(page);
+  await page.evaluate(async () => {
+    await window.assistant.preloadHistory();
+    const now = Date.now;
+    Date.now = () => now() + 31_000;
+    void window.assistant.prepareFullPage();
+  });
+  await expect.poll(() => lists).toBe(2);
+  const snapshot = await page.evaluate(() => {
+    let data: { title?: string; loading?: boolean } = {};
+    const off = window.assistant.subscribe((value) => {
+      data = {
+        title: value.conversations?.[0]?.title,
+        loading: value.historyLoading,
+      };
+    });
+    off();
+    return data;
+  });
+  expect(snapshot).toEqual({ title: "List 1", loading: false });
+  release();
+  await page.evaluate(() => window.assistant.prepareFullPage());
+  expect(lists).toBe(2);
+});

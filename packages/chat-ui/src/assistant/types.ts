@@ -28,6 +28,8 @@ export interface AssistantOptions {
   endpoint: string;
   historyEndpoint?: string;
   getAuthToken?: () => string | Promise<string>;
+  /** Record page the host opened full chat from. A hint only; the server rechecks permissions. */
+  getOriginUrl?: () => string | undefined;
   credentials?: RequestCredentials;
   position?: "left";
   launcher?: { storageKey?: string };

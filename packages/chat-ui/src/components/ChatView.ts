@@ -1,3 +1,4 @@
+import { effortSelector } from "./EffortSelector";
 import { openAnchoredPopover } from "./dom";
 import { ChatEngine } from "../core/ChatEngine";
 import { assertDataOnly } from "../core/dataOnly";
@@ -242,12 +243,10 @@ function createChatView(
     "↑",
   );
   send.classList.add("chat-send");
-  toolbar.append(
-    upload,
-    element("span", "chat-toolbar-hint", t("toolbarHint")),
-    custom,
-    send,
+  const effort = effortSelector((value) =>
+    engine.config.actions?.setEffort?.(value),
   );
+  toolbar.append(upload, custom, effort.element, send);
   composer.append(previews, textarea, toolbar, file);
   composer.onsubmit = (e) => e.preventDefault();
   let dragDepth = 0;
@@ -374,12 +373,20 @@ function createChatView(
     renderedHistory = "",
     renderedAttachments = "";
   function render(): void {
+    effort.element.hidden =
+      !engine.config.data?.effort || !engine.config.actions?.setEffort;
+    effort.setValue(engine.config.data?.effort ?? "low");
+    effort.trigger.disabled = !!options.disabled;
     renderUsageMeter(quota, engine.config.data?.usage, () => {
       if (engine.config.actions?.refreshUsage)
         run(engine.config.actions.refreshUsage);
     });
     const files = engine.config.data?.files ?? [];
-    const currentFiles = JSON.stringify(files);
+    const currentFiles = JSON.stringify([
+      files,
+      engine.busy,
+      !!engine.config.actions?.removeFile,
+    ]);
     if (currentFiles !== filesSignature) {
       filesSignature = currentFiles;
       filesPane.replaceChildren();
@@ -394,7 +401,28 @@ function createChatView(
           file.name,
         );
         open.classList.add("chat-file");
-        filesPane.append(open);
+        const row = element("span", "chat-file-row");
+        row.append(open);
+        if (engine.config.actions?.removeFile) {
+          const remove = button(
+            t("remove", { name: file.name }),
+            () => {
+              remove.disabled = true;
+              run(async () => {
+                try {
+                  await engine.config.actions!.removeFile!(file.id);
+                } finally {
+                  remove.disabled = false;
+                }
+              });
+            },
+            "×",
+          );
+          remove.classList.add("chat-file-remove");
+          remove.disabled = engine.busy;
+          row.append(remove);
+        }
+        filesPane.append(row);
       }
     }
     connection.textContent = engine.busy
@@ -415,10 +443,35 @@ function createChatView(
       search.value,
       !!engine.config.actions?.renameConversation,
       !!engine.config.actions?.deleteConversation,
+      engine.config.data?.historyLoading,
+      engine.config.data?.historyError,
     ]);
     if (conversations !== renderedHistory) {
       renderedHistory = conversations;
       history.replaceChildren();
+      if (engine.config.data?.historyLoading) {
+        const loading = element(
+          "p",
+          "chat-history-empty",
+          "Loading your conversations…",
+        );
+        loading.setAttribute("role", "status");
+        history.append(loading);
+      }
+      if (engine.config.data?.historyError) {
+        const warning = element("div", "chat-history-error");
+        warning.setAttribute("role", "alert");
+        warning.append(element("p", "", engine.config.data.historyError));
+        if (engine.config.actions?.refreshHistory)
+          warning.append(
+            button(
+              "Retry loading conversations",
+              () => run(engine.config.actions!.refreshHistory!),
+              "Try again",
+            ),
+          );
+        history.append(warning);
+      }
       const query = search.value.trim().toLocaleLowerCase(language);
       for (const conversation of engine.history.items.filter((c) =>
         displayTitle(c.title).toLocaleLowerCase(language).includes(query),

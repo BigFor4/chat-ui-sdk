@@ -1,3 +1,4 @@
+import { effortSelector } from "../components/EffortSelector";
 import { HeaderLayout } from "./HeaderLayout";
 import { LauncherPosition } from "./LauncherPosition";
 import { messageItem } from "../components/MessageItem";
@@ -51,6 +52,8 @@ export class AssistantDrawer {
   onAttach?: (file: File) => void;
   readonly documentList = el("div", "", "document-list");
   onSend?: (text: string) => void;
+  onEffort?: (value: import("../types").ModelEffort) => void;
+  readonly effort = effortSelector((value) => this.onEffort?.(value));
   onStop?: () => void;
   onNew?: () => void;
   onSearch?: (query: string) => void;
@@ -240,11 +243,9 @@ export class AssistantDrawer {
         picker,
       );
     }
-    controls.append(
-      el("small", "Enter to send · Shift+Enter for a new line"),
-      this.stopButton,
-      this.sendButton,
-    );
+    this.effort.element.hidden = !options.agent?.readOnly;
+    controls.append(this.effort.element);
+    controls.append(this.stopButton, this.sendButton);
     form.append(this.documentList, this.input, controls);
     this.panel.append(header, this.history, this.messages, this.status, form);
     this.separator.tabIndex = 0;
@@ -475,6 +476,7 @@ export class AssistantDrawer {
     else this.input.focus();
   }
   close() {
+    this.effort.close();
     this.viewer?.close();
     this.root
       .querySelectorAll<HTMLElement>("[popover]:popover-open")

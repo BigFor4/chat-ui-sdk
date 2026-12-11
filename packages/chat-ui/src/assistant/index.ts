@@ -44,9 +44,18 @@ export class AssistantController {
   private messageCursor?: string;
   private query = "";
   private historyCache?: AssistantConversation[];
+  private historyCachedAt = 0;
+  private historyRequests = new Map<string, Promise<AssistantConversation[]>>();
+  private effort: import("../types").ModelEffort = "low";
   private historyVersion = 0;
   private selectionVersion = 0;
   private disposed = false;
+  private preparation?: Promise<void>;
+  private historyLoading = false;
+  private historyError?: string;
+  private uploadingFile?: string;
+  private documentsVersion = 0;
+  private removingFiles = new Set<string>();
   constructor(readonly options: AssistantOptions) {
     this.inspector = new PageInspector(options.agent);
     this.transport = new AssistantTransport(options);
@@ -55,6 +64,17 @@ export class AssistantController {
         ? new IndexedDBHistory(options)
         : new ServerHistory(this.transport, this.lifetime.signal);
     this.drawer = new AssistantDrawer(options);
+    try {
+      const saved = localStorage.getItem(
+        `chat-ui-sdk:effort:${options.userId ?? "default"}`,
+      );
+      if (saved === "low" || saved === "medium" || saved === "high")
+        this.effort = saved;
+    } catch {
+      /* Preferences are optional. */
+    }
+    this.drawer.effort.setValue(this.effort);
+    this.drawer.onEffort = (value) => this.setEffort(value);
     this.drawer.configurePreview(this.filePreview());
     this.executor = new ActionExecutor(
       this.inspector,
@@ -153,6 +173,7 @@ export class AssistantController {
   }
   private task(action: () => Promise<void>) {
     void action().catch((error) => {
+      if (error instanceof DOMException && error.name === "AbortError") return;
       if (!this.disposed) {
         this.drawer.status.textContent =
           error instanceof Error
@@ -171,13 +192,29 @@ export class AssistantController {
       this.publish();
     }
   }
-  private async refresh(query = this.query) {
+  private async refresh(query = this.query, reuse = false) {
     this.query = query;
+    // Mutations may refresh a filtered list; the unfiltered cache then needs revalidation.
+    if (!reuse && query) this.historyCachedAt = 0;
     const version = ++this.historyVersion;
-    const items = await this.history.list(query);
+    let request = reuse ? this.historyRequests.get(query) : undefined;
+    if (!request) {
+      request = this.history.list(query);
+      this.historyRequests.set(query, request);
+    }
+    let items: AssistantConversation[];
+    try {
+      items = await request;
+    } finally {
+      if (this.historyRequests.get(query) === request)
+        this.historyRequests.delete(query);
+    }
     if (this.disposed || version !== this.historyVersion) return;
     this.conversations = items;
-    this.historyCache = query ? undefined : items;
+    if (!query) {
+      this.historyCache = items;
+      this.historyCachedAt = Date.now();
+    }
     this.drawer.renderHistory(this.conversations, this.active?.id);
     this.publish();
   }
@@ -187,9 +224,10 @@ export class AssistantController {
       ++this.historyVersion;
       this.conversations = this.historyCache;
       this.drawer.renderHistory(this.conversations, this.active?.id);
-      return;
+      this.publish();
+      if (Date.now() - this.historyCachedAt < 30_000) return;
     }
-    await this.refresh(query);
+    await this.refresh(query, true);
   }
   private async earlier() {
     if (!this.active || !this.messageCursor || this.turn) return;
@@ -486,10 +524,12 @@ export class AssistantController {
       await this.transport.stream(
         {
           requestId,
+          effort: this.effort,
           attachmentIds: attachments.map((file) => file.id),
           conversationId: conversation.id,
           content: text,
           snapshot: this.inspector.snapshot(),
+          originUrl: this.options.getOriginUrl?.(),
           agentEnabled: this.options.agent?.enabled === true,
           maxSteps: this.options.agent?.maxSteps ?? 25,
           ...(this.options.storage === "local"
@@ -580,12 +620,15 @@ export class AssistantController {
         attachments: m.attachments ?? [],
         status: m.status === "interrupted" ? "cancelled" : m.status,
       })),
+      effort: this.options.agent?.readOnly ? this.effort : undefined,
       usage: this.usage,
       files: this.documentItems,
       messageCursor: this.messageCursor,
       generating: !!this.turn || !!this.fileAbort || !!this.attached,
       progress: this.turn || this.attached ? this.progress : undefined,
       error: this.viewError,
+      historyLoading: this.historyLoading,
+      historyError: this.historyError,
     };
   }
   private publish() {
@@ -609,17 +652,44 @@ export class AssistantController {
       this.observers.delete(observer);
     };
   }
-  async prepareFullPage() {
-    await this.refresh("");
-    await this.loadDocuments();
-    if (this.options.agent?.readOnly)
-      this.task(async () =>
-        this.updateUsage(
-          await this.transport.json<NonNullable<ChatData["usage"]>>(
-            this.options.endpoint.replace(/\/chat\/?$/, "/usage"),
-          ),
-        ),
-      );
+  /** Warm only the metadata index; never downloads conversation messages or files. */
+  preloadHistory(): Promise<void> {
+    if (this.historyCache && Date.now() - this.historyCachedAt < 30_000)
+      return Promise.resolve();
+    return this.refresh("", true);
+  }
+
+  prepareFullPage(force = false): Promise<void> {
+    // Documents and quota must not delay the history list or the usable chat shell.
+    this.task(() => this.loadDocuments());
+    if (this.options.agent?.readOnly) this.task(() => this.refreshUsage());
+    if (this.preparation) return this.preparation;
+    this.historyError = undefined;
+    if (this.historyCache) {
+      this.query = "";
+      this.conversations = this.historyCache;
+      this.drawer.renderHistory(this.conversations, this.active?.id);
+      this.publish();
+      if (!force && Date.now() - this.historyCachedAt < 30_000)
+        return Promise.resolve();
+    }
+    this.historyLoading = !this.historyCache;
+    this.publish();
+    this.preparation = (async () => {
+      try {
+        await this.refresh("", true);
+      } catch (error) {
+        if (!this.disposed)
+          this.historyError =
+            "Unable to load your conversations. Please try again.";
+        throw error;
+      } finally {
+        this.historyLoading = false;
+        this.preparation = undefined;
+        this.publish();
+      }
+    })();
+    return this.preparation;
   }
 
   private async refreshUsage() {
@@ -664,18 +734,83 @@ export class AssistantController {
       button.textContent = file.name;
       button.setAttribute("aria-label", `Preview ${file.name}`);
       button.onclick = () => this.drawer.previewAttachment(file);
-      this.drawer.documentList.append(button);
+      const row = document.createElement("span");
+      row.className = "chat-file-row";
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "chat-file-remove";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", `Remove ${file.name}`);
+      remove.title = `Remove ${file.name}`;
+      remove.onclick = () => this.task(() => this.removeFile(file.id));
+      row.append(button, remove);
+      this.drawer.documentList.append(row);
+    }
+    if (this.uploadingFile) {
+      const row = document.createElement("span");
+      row.className = "chat-file-row";
+      row.append(document.createTextNode(`Uploading ${this.uploadingFile}…`));
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "chat-file-remove";
+      cancel.textContent = "×";
+      cancel.setAttribute("aria-label", `Cancel upload ${this.uploadingFile}`);
+      cancel.onclick = () => this.stop();
+      row.append(cancel);
+      this.drawer.documentList.append(row);
+    }
+  }
+  private async removeFile(documentId: string) {
+    if (this.removingFiles.has(documentId)) return;
+    this.requireIdle();
+    if (this.attached)
+      throw new Error(
+        "Wait for the response to finish before removing a file.",
+      );
+    const id = this.active?.id;
+    if (!id || !this.documentItems.some((file) => file.id === documentId))
+      return;
+    this.removingFiles.add(documentId);
+    try {
+      try {
+        await this.transport.json(
+          `${this.options.historyEndpoint ?? this.options.endpoint.replace(/\/chat\/?$/, "/conversations")}/${encodeURIComponent(id)}/documents/${encodeURIComponent(documentId)}`,
+          { method: "DELETE", signal: this.lifetime.signal },
+        );
+      } catch (error) {
+        if ((error as { status?: number }).status !== 404) throw error;
+      }
+      if (this.active?.id !== id || this.disposed) return;
+      this.documentsVersion++;
+      this.documentItems = this.documentItems.filter(
+        (file) => file.id !== documentId,
+      );
+      this.pendingAttachments = this.pendingAttachments.filter(
+        (file) => file.id !== documentId,
+      );
+      this.viewError = undefined;
+      this.messages = this.messages.map((message) => ({
+        ...message,
+        attachments: message.attachments?.filter(
+          (file) => file.id !== documentId,
+        ),
+      }));
+      this.render();
+      this.showDocuments();
+    } finally {
+      this.removingFiles.delete(documentId);
     }
   }
   private async loadDocuments() {
     if (!this.options.documents || !this.active) return;
     const id = this.active.id;
+    const version = this.documentsVersion;
     const page = await this.transport.json<{
       items: (Attachment & { pages: number })[];
     }>(
       `${this.options.historyEndpoint ?? this.options.endpoint.replace(/\/chat\/?$/, "/conversations")}/${encodeURIComponent(id)}/documents`,
     );
-    if (this.active?.id !== id) return;
+    if (this.active?.id !== id || version !== this.documentsVersion) return;
     this.documentItems = page.items;
     this.showDocuments();
     this.publish();
@@ -727,6 +862,7 @@ export class AssistantController {
     const queued = this.fileQueue
       .catch(() => {})
       .then(async () => {
+        signal?.throwIfAborted();
         if (generation !== this.fileGeneration)
           throw new DOMException("Stopped", "AbortError");
         if (
@@ -742,6 +878,8 @@ export class AssistantController {
         const id = this.active!.id;
         const abort = new AbortController();
         this.fileAbort = abort;
+        this.uploadingFile = file.name;
+        this.showDocuments();
         this.drawer.setBusy(true);
         this.publish();
         try {
@@ -765,6 +903,8 @@ export class AssistantController {
           return document;
         } finally {
           this.fileAbort = undefined;
+          this.uploadingFile = undefined;
+          this.showDocuments();
           this.drawer.setBusy(!!this.turn);
           this.publish();
         }
@@ -772,11 +912,29 @@ export class AssistantController {
     this.fileQueue = queued;
     return queued;
   }
+  setEffort(value: import("../types").ModelEffort) {
+    if (!["low", "medium", "high"].includes(value))
+      throw new Error("Invalid model effort");
+    this.effort = value;
+    this.drawer.effort.setValue(value);
+    try {
+      localStorage.setItem(
+        `chat-ui-sdk:effort:${this.options.userId ?? "default"}`,
+        value,
+      );
+    } catch {
+      /* Optional preference. */
+    }
+    this.publish();
+  }
   widgetActions(
     confirm: (message: string) => Promise<boolean> = async (message) =>
       window.confirm(message),
   ): ChatActions {
     return {
+      setEffort: (value) => this.setEffort(value),
+      refreshHistory: () => this.prepareFullPage(true),
+      removeFile: (id) => this.removeFile(id),
       refreshUsage: () => this.refreshUsage(),
       send: async (payload) => {
         if (
